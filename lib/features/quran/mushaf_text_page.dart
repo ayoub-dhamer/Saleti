@@ -305,7 +305,10 @@ class MushafTextPage extends StatelessWidget {
             ? baseFontSize * 1.5
             : baseFontSize;
 
-        final lineMap = {for (final l in page.lines) l.lineNumber: l};
+        final lineMap = {
+          for (final l in MushafDataService().balancedLines(page.pageNumber))
+            l.lineNumber: l,
+        };
 
         final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
