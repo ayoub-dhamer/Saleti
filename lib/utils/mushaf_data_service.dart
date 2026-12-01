@@ -169,7 +169,7 @@ class MushafDataService extends ChangeNotifier {
   static const Set<int> _skipBalancePages = {1, 2, 602, 603, 604};
 
   /// Bump when the font or mushaf_complete.json changes.
-  static const String _maxWidthCacheKey = 'mushaf_max_line_width_v8';
+  static const String _maxWidthCacheKey = 'mushaf_max_line_width_v9';
 
   // Widest balanced line at the reference size, for one text weight.
   double? _maxNaturalWidthAtReference;

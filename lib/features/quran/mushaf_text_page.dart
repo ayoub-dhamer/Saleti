@@ -646,6 +646,30 @@ class MushafTextPage extends StatelessWidget {
 
     final naturalWidth = _measureSpanWidth(naturalSpans);
 
+    // Too wide: tighten the spaces between words instead of shrinking the font.
+    if (naturalWidth > availableWidth) {
+      final gapCount = segments.length - 1;
+      if (gapCount <= 0) return _JustifiedLine(naturalSpans, 0.0);
+
+      final spaceWidth = _measureSpanWidth([
+        TextSpan(
+          text: ' ',
+          style: TextStyle(
+            fontFamily: kQuranFontFamily,
+            fontWeight: MushafColorSettings().fontWeight,
+            fontSize: fontSize,
+          ),
+        ),
+      ]);
+
+      final needed = (naturalWidth - availableWidth) / gapCount;
+      final maxTighten =
+          spaceWidth * 0.7; // keep a sliver of space between words
+      final tighten = needed < maxTighten ? needed : maxTighten;
+
+      return _JustifiedLine(naturalSpans, -tighten);
+    }
+
     final targetExtraWidth = (availableWidth - naturalWidth).clamp(
       0.0,
 

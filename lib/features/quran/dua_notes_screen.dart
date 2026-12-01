@@ -939,6 +939,8 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
 
   static const int _maxCardCategories = 2;
 
+  static const int _maxGalleryCategories = 2;
+
   Widget _cardActions(_Dua dua, bool isDark) {
     final cats = dua.categories;
     final shown = cats.take(_maxCardCategories).toList();
@@ -1136,6 +1138,10 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
           onPageChanged: (i) => setState(() => _galleryIndex = i),
           itemBuilder: (_, i) {
             final dua = visible[i];
+            final shownCats = dua.categories
+                .take(_maxGalleryCategories)
+                .toList();
+            final hiddenCats = dua.categories.length - shownCats.length;
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 30),
               child: Stack(
@@ -1161,31 +1167,80 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
                         ),
                       ],
                     ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        return SingleChildScrollView(
-                          physics: const BouncingScrollPhysics(),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: constraints.maxHeight,
-                            ),
-                            child: Center(
-                              child: Text(
-                                dua.text,
-                                textAlign: TextAlign.center,
-                                textDirection: TextDirection.rtl,
-                                style: TextStyle(
-                                  fontFamily: arabicFont,
-                                  fontSize: dua.fontSize,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.9,
-                                  color: theme.textTheme.bodyLarge?.color,
+                    child: Column(
+                      children: [
+                        if (dua.categories.isNotEmpty) ...[
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final c in shownCats)
+                                _badge(
+                                  color: primaryGreen.withValues(
+                                    alpha: isDark ? 0.22 : 0.12,
+                                  ),
+                                  child: Text(
+                                    c,
+                                    style: const TextStyle(
+                                      fontFamily: arabicFont,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: primaryGreen,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
+                              if (hiddenCats > 0)
+                                GestureDetector(
+                                  onTap: () => _showDuaCategories(dua),
+                                  child: _badge(
+                                    color: primaryGreen.withValues(
+                                      alpha: isDark ? 0.32 : 0.2,
+                                    ),
+                                    child: Text(
+                                      '+$hiddenCats',
+                                      textDirection: TextDirection.ltr,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: primaryGreen,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                        );
-                      },
+                          const SizedBox(height: 20),
+                        ],
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              return SingleChildScrollView(
+                                physics: const BouncingScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: constraints.maxHeight,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      dua.text,
+                                      textAlign: TextAlign.center,
+                                      textDirection: TextDirection.rtl,
+                                      style: TextStyle(
+                                        fontFamily: arabicFont,
+                                        fontSize: dua.fontSize,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.9,
+                                        color: theme.textTheme.bodyLarge?.color,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   Positioned(
