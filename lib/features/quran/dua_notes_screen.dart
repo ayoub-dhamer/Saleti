@@ -350,50 +350,21 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
     return MediaQuery(
       // fixed-size circle: ignore system text scaling
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-      child: Column(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (dua.count > 0) ...[
-            IconAction(
-              label: 'Reset counter',
-              onTap: () => _resetCounter(dua),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: (isDark ? theme.cardColor : Colors.white).withValues(
-                    alpha: 0.92,
-                  ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: isDark ? 0.3 : 0.08,
-                      ),
-                      blurRadius: 8,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.refresh_rounded,
-                  size: 18,
-                  color: primaryGreen,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
           TapScale(
             onTap: () => _tapCounter(dua),
             child: SizedBox(
-              width: 88,
-              height: 88,
+              width: 60,
+              height: 60,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   SizedBox.expand(
                     child: CircularProgressIndicator(
                       value: progress,
-                      strokeWidth: 5,
+                      strokeWidth: 4,
                       backgroundColor: primaryGreen.withValues(alpha: 0.18),
                       valueColor: AlwaysStoppedAnimation(
                         done ? Colors.amber : primaryGreen,
@@ -401,7 +372,7 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
                     ),
                   ),
                   Container(
-                    margin: const EdgeInsets.all(9),
+                    margin: const EdgeInsets.all(7),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
@@ -409,8 +380,8 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
                       boxShadow: [
                         BoxShadow(
                           color: primaryGreen.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
                         ),
                       ],
                     ),
@@ -418,7 +389,7 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
                         ? const Icon(
                             Icons.check_rounded,
                             color: Colors.black,
-                            size: 34,
+                            size: 24,
                           )
                         : Column(
                             mainAxisSize: MainAxisSize.min,
@@ -428,19 +399,20 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
                                 textDirection: TextDirection.ltr,
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 24,
+                                  fontSize: 17,
                                   fontWeight: FontWeight.bold,
                                   height: 1,
                                 ),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 1),
                               Text(
                                 '/ ${dua.target}',
                                 textDirection: TextDirection.ltr,
                                 style: const TextStyle(
                                   color: Colors.white70,
-                                  fontSize: 11,
+                                  fontSize: 9,
                                   fontWeight: FontWeight.w600,
+                                  height: 1,
                                 ),
                               ),
                             ],
@@ -450,6 +422,25 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
               ),
             ),
           ),
+          if (dua.count > 0) ...[
+            const SizedBox(width: 8),
+            IconAction(
+              label: 'Reset counter',
+              onTap: () => _resetCounter(dua),
+              child: Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: primaryGreen.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.refresh_rounded,
+                  size: 16,
+                  color: primaryGreen,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -562,26 +553,21 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
     // index 0 = All, 1..n = categories, last = "+ New"
     final count = _categories.length + 2;
     return SizedBox(
-      height: 56,
+      height: 62,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
         itemCount: count,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (_, i) {
           if (i == count - 1) {
-            return ActionChip(
-              avatar: const Icon(Icons.add, size: 18, color: primaryGreen),
-              label: const Text('New'),
-              backgroundColor: theme.cardColor,
-              side: BorderSide(color: primaryGreen.withValues(alpha: 0.4)),
-              labelStyle: const TextStyle(
-                fontFamily: arabicFont,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: primaryGreen,
-              ),
-              onPressed: () async {
+            return _pill(
+              theme: theme,
+              isDark: isDark,
+              label: 'New',
+              icon: Icons.add_rounded,
+              selected: false,
+              onTap: () async {
                 HapticFeedback.selectionClick();
                 final created = await _addCategory();
                 if (created != null && mounted) {
@@ -595,26 +581,17 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
           final selected = cat == null
               ? _selectedCategories.isEmpty
               : _selectedCategories.contains(cat);
-          final chip = ChoiceChip(
-            label: Text(cat ?? 'All'),
+          final badge = cat == null
+              ? _duaList.length
+              : _duaList.where((d) => d.categories.contains(cat)).length;
+
+          return _pill(
+            theme: theme,
+            isDark: isDark,
+            label: cat ?? 'All',
+            badge: badge,
             selected: selected,
-            showCheckmark: false,
-            selectedColor: primaryGreen,
-            backgroundColor: theme.cardColor,
-            side: BorderSide(
-              color: selected
-                  ? primaryGreen
-                  : primaryGreen.withValues(alpha: isDark ? 0.25 : 0.15),
-            ),
-            labelStyle: TextStyle(
-              fontFamily: arabicFont,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: selected
-                  ? Colors.white
-                  : theme.textTheme.bodyMedium?.color,
-            ),
-            onSelected: (_) {
+            onTap: () {
               HapticFeedback.selectionClick();
               setState(() {
                 if (cat == null) {
@@ -624,15 +601,101 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
                 }
               });
             },
-          );
-
-          // "All" can't be renamed or deleted
-          if (cat == null) return chip;
-          return GestureDetector(
-            onLongPress: () => _showCategoryOptions(cat),
-            child: chip,
+            // "All" can't be renamed or deleted
+            onLongPress: cat == null ? null : () => _showCategoryOptions(cat),
           );
         },
+      ),
+    );
+  }
+
+  Widget _pill({
+    required ThemeData theme,
+    required bool isDark,
+    required String label,
+    required bool selected,
+    IconData? icon,
+    int? badge,
+    VoidCallback? onTap,
+    VoidCallback? onLongPress,
+  }) {
+    final fg = selected ? Colors.white : theme.textTheme.bodyMedium?.color;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        gradient: selected
+            ? const LinearGradient(colors: [primaryGreen, secondaryGreen])
+            : null,
+        color: selected ? null : theme.cardColor,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: selected
+              ? Colors.transparent
+              : primaryGreen.withValues(alpha: isDark ? 0.25 : 0.18),
+        ),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: primaryGreen.withValues(alpha: 0.3),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 18, color: primaryGreen),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: arabicFont,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: icon != null ? primaryGreen : fg,
+                  ),
+                ),
+                if (badge != null) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? Colors.white.withValues(alpha: 0.25)
+                          : primaryGreen.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$badge',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: selected ? Colors.white : primaryGreen,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -650,9 +713,33 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
       },
       child: Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
+        floatingActionButton: (_isGalleryMode || _duaList.isEmpty)
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  _showEditor();
+                },
+                backgroundColor: primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 4,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text(
+                  "New du'a",
+                  style: TextStyle(
+                    fontFamily: arabicFont,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
         appBar: AppBar(
           elevation: 0,
+          scrolledUnderElevation: 0,
           centerTitle: true,
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          systemOverlayStyle: SystemUiOverlayStyle.light,
           title: const Text(
             "Du'a Journal",
             style: TextStyle(
@@ -663,23 +750,20 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
           ),
           leading: _isGalleryMode
               ? IconButton(
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const Icon(Icons.arrow_back_rounded),
                   onPressed: _exitGalleryMode,
                 )
               : null,
           flexibleSpace: Container(
             decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [primaryGreen, secondaryGreen],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              // same horizontal gradient as the header, so they blend
+              gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
             ),
           ),
           actions: [
             if (_isGalleryMode)
               IconButton(
-                icon: const Icon(Icons.list_rounded),
+                icon: const Icon(Icons.view_agenda_outlined),
                 onPressed: _exitGalleryMode,
               ),
           ],
@@ -691,9 +775,15 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
                 (_duaList.isNotEmpty || _categories.isNotEmpty))
               _categoryBar(theme, isDark),
             Expanded(
-              child: _isGalleryMode
-                  ? _galleryView(theme, isDark)
-                  : _listView(theme, isDark),
+              child: IndexedStack(
+                index: _isGalleryMode ? 1 : 0,
+                children: [
+                  _listView(theme, isDark),
+                  _isGalleryMode
+                      ? _galleryView(theme, isDark)
+                      : const SizedBox.shrink(),
+                ],
+              ),
             ),
           ],
         ),
@@ -711,81 +801,106 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
   }
 
   Widget _header() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(15, 20, 15, 26),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+    final withCounter = _duaList.where((d) => d.hasCounter).length;
+    final subtitle = _duaList.isEmpty
+        ? 'Heartfelt whispers'
+        : '${_duaList.length} saved ${_duaList.length == 1 ? "du'a" : "du'as"}'
+              '${withCounter > 0 ? "  ·  $withCounter with counter" : ""}';
+
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                "Personal Du'as",
-                style: TextStyle(
-                  fontFamily: arabicFont,
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                _duaList.isEmpty
-                    ? "Heartfelt whispers"
-                    : "${_duaList.length} saved ${_duaList.length == 1 ? "du'a" : "du'as"}",
-                style: const TextStyle(
-                  fontFamily: arabicFont,
-                  color: Colors.white70,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              IconAction(
-                label: 'Open gallery view',
-                onTap: () {
-                  if (_visible.isEmpty) return;
-                  HapticFeedback.selectionClick();
-                  _openGallery(_visible.length - 1);
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .15),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white30),
-                  ),
-                  child: const Icon(
-                    Icons.auto_stories_rounded,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              IconAction(
-                label: "Add a new dua",
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  _showEditor();
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .15),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white30),
-                  ),
-                  child: const Icon(Icons.add, color: Colors.white),
-                ),
-              ),
-            ],
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [primaryGreen, secondaryGreen]),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 16, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "Personal Du'as",
+                          style: TextStyle(
+                            fontFamily: arabicFont,
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            subtitle,
+                            style: const TextStyle(
+                              fontFamily: arabicFont,
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconAction(
+                    label: 'Open gallery view',
+                    onTap: () {
+                      if (_visible.isEmpty) return;
+                      HapticFeedback.selectionClick();
+                      _openGallery(_visible.length - 1);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white30),
+                      ),
+                      child: const Icon(
+                        Icons.auto_stories_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -805,13 +920,22 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
       );
     }
     return ReorderableListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
       itemCount: visible.length,
       buildDefaultDragHandles: false, // no drag icons, long press only
       onReorderStart: (_) => HapticFeedback.mediumImpact(),
       onReorder: _reorder,
-      proxyDecorator: (child, index, animation) =>
-          Material(type: MaterialType.transparency, child: child),
+      proxyDecorator: (child, index, animation) => AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) {
+          final t = Curves.easeOut.transform(animation.value);
+          return Transform.scale(
+            scale: 1 + 0.03 * t,
+            child: Material(type: MaterialType.transparency, child: child),
+          );
+        },
+        child: child,
+      ),
       itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
         key: ValueKey(visible[i].id),
         index: i,
@@ -835,13 +959,12 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
       child: Directionality(
         textDirection: TextDirection.rtl,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 16),
+          margin: const EdgeInsets.only(bottom: 14),
           decoration: BoxDecoration(
-            color: theme.cardColor,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(22),
             boxShadow: [
               BoxShadow(
-                color: primaryGreen.withValues(alpha: isDark ? 0.15 : 0.1),
+                color: primaryGreen.withValues(alpha: isDark ? 0.14 : 0.10),
                 blurRadius: 18,
                 spreadRadius: 1,
               ),
@@ -852,82 +975,94 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
               ),
             ],
           ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () => _openGallery(index),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          child: Material(
+            color: theme.cardColor,
+            borderRadius: BorderRadius.circular(22),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _openGallery(index),
+              child: Stack(
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        "Tap to view",
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: theme.textTheme.bodyMedium?.color?.withValues(
-                            alpha: 0.6,
-                          ),
-                          fontStyle: FontStyle.italic,
+                  // accent strip on the start (right) edge
+                  PositionedDirectional(
+                    start: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 5,
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [primaryGreen, secondaryGreen],
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.auto_stories_rounded,
-                        size: 14,
-                        color: theme.textTheme.bodyMedium?.color?.withValues(
-                          alpha: 0.4,
-                        ),
-                      ),
-
-                      const Spacer(),
-
-                      Container(
-                        width: 26,
-                        height: 26,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: primaryGreen.withValues(alpha: 0.1),
-                          shape: BoxShape.circle,
-                        ),
-                        child: MediaQuery(
-                          data: MediaQuery.of(
-                            context,
-                          ).copyWith(textScaler: const TextScaler.linear(1.0)),
-                          child: Text(
-                            '${index + 1}',
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: primaryGreen,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    dua.text,
-                    textDirection: TextDirection.rtl,
-                    textAlign: TextAlign.right,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: arabicFont,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                      height: 1.7,
-                      color: theme.textTheme.bodyLarge?.color,
                     ),
                   ),
-                  Divider(
-                    height: 20,
-                    color: isDark ? Colors.white.withValues(alpha: 0.08) : null,
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      22,
+                      14,
+                      16,
+                      12,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 30,
+                              height: 30,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: primaryGreen.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: MediaQuery(
+                                data: MediaQuery.of(context).copyWith(
+                                  textScaler: const TextScaler.linear(1.0),
+                                ),
+                                child: Text(
+                                  '${index + 1}',
+                                  textDirection: TextDirection.ltr,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: primaryGreen,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            Icon(
+                              Icons.auto_stories_rounded,
+                              size: 16,
+                              color: theme.textTheme.bodyMedium?.color
+                                  ?.withValues(alpha: 0.3),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          dua.text,
+                          textDirection: TextDirection.rtl,
+                          textAlign: TextAlign.right,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: arabicFont,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
+                            height: 1.7,
+                            color: theme.textTheme.bodyLarge?.color,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _cardActions(dua, isDark),
+                      ],
+                    ),
                   ),
-                  _cardActions(dua, isDark),
                 ],
               ),
             ),
@@ -937,20 +1072,15 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
     );
   }
 
-  static const int _maxCardCategories = 2;
-
-  static const int _maxGalleryCategories = 2;
-
   Widget _cardActions(_Dua dua, bool isDark) {
     final cats = dua.categories;
     final shown = cats.take(_maxCardCategories).toList();
     final hidden = cats.length - shown.length;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        if (cats.isNotEmpty || dua.hasCounter) ...[
-          Wrap(
+        Expanded(
+          child: Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -1008,29 +1138,52 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
-        ],
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            _smallActionButton(
-              icon: Icons.edit_note,
-              color: primaryGreen,
-              label: 'Edit',
-              onTap: () => _showEditor(dua: dua),
-            ),
-            const SizedBox(width: 8),
-            _smallActionButton(
-              icon: Icons.delete_outline,
-              color: Colors.redAccent,
-              label: 'Delete',
-              onTap: () => _deleteDua(dua),
-            ),
-          ],
+        ),
+        const SizedBox(width: 8),
+        _smallActionButton(
+          icon: Icons.edit_outlined,
+          color: primaryGreen,
+          label: 'Edit',
+          onTap: () => _showEditor(dua: dua),
+        ),
+        const SizedBox(width: 6),
+        _smallActionButton(
+          icon: Icons.delete_outline_rounded,
+          color: Colors.redAccent,
+          label: 'Delete',
+          onTap: () => _deleteDua(dua),
         ),
       ],
     );
   }
+
+  Widget _smallActionButton({
+    required IconData icon,
+    required Color color,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Semantics(
+      label: label,
+      button: true,
+      child: TapScale(
+        onTap: onTap,
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, size: 19, color: color),
+        ),
+      ),
+    );
+  }
+
+  static const int _maxCardCategories = 2;
+
+  static const int _maxGalleryCategories = 2;
 
   Widget _badge({required Color color, required Widget child}) {
     return Container(
@@ -1091,247 +1244,28 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
     );
   }
 
-  Widget _smallActionButton({
-    required IconData icon,
-    required Color color,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return TapScale(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _galleryView(ThemeData theme, bool isDark) {
     final visible = _visible;
     if (_pageController == null || visible.isEmpty) {
       return const SizedBox.shrink();
     }
 
-    return Stack(
+    return Column(
       children: [
-        PageView.builder(
-          controller: _pageController,
-          itemCount: visible.length,
-          onPageChanged: (i) => setState(() => _galleryIndex = i),
-          itemBuilder: (_, i) {
-            final dua = visible[i];
-            final shownCats = dua.categories
-                .take(_maxGalleryCategories)
-                .toList();
-            final hiddenCats = dua.categories.length - shownCats.length;
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 30),
-              child: Stack(
-                children: [
-                  Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 16),
-                    padding: const EdgeInsets.fromLTRB(28, 36, 28, 36),
-                    decoration: BoxDecoration(
-                      color: theme.cardColor,
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(
-                        color: primaryGreen.withValues(
-                          alpha: isDark ? 0.15 : 0.08,
-                        ),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: isDark ? 0.35 : 0.06,
-                          ),
-                          blurRadius: 30,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        if (dua.categories.isNotEmpty) ...[
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final c in shownCats)
-                                _badge(
-                                  color: primaryGreen.withValues(
-                                    alpha: isDark ? 0.22 : 0.12,
-                                  ),
-                                  child: Text(
-                                    c,
-                                    style: const TextStyle(
-                                      fontFamily: arabicFont,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: primaryGreen,
-                                    ),
-                                  ),
-                                ),
-                              if (hiddenCats > 0)
-                                GestureDetector(
-                                  onTap: () => _showDuaCategories(dua),
-                                  child: _badge(
-                                    color: primaryGreen.withValues(
-                                      alpha: isDark ? 0.32 : 0.2,
-                                    ),
-                                    child: Text(
-                                      '+$hiddenCats',
-                                      textDirection: TextDirection.ltr,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                        color: primaryGreen,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 20),
-                        ],
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              return SingleChildScrollView(
-                                physics: const BouncingScrollPhysics(),
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    minHeight: constraints.maxHeight,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      dua.text,
-                                      textAlign: TextAlign.center,
-                                      textDirection: TextDirection.rtl,
-                                      style: TextStyle(
-                                        fontFamily: arabicFont,
-                                        fontSize: dua.fontSize,
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.9,
-                                        color: theme.textTheme.bodyLarge?.color,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Positioned(
-                    top: -10,
-                    right: -10,
-                    child: Icon(
-                      Icons.wb_sunny_outlined,
-                      size: 100,
-                      color: Colors.green.withValues(
-                        alpha: isDark ? 0.08 : 0.05,
-                      ),
-                    ),
-                  ),
-                  if (dua.hasCounter)
-                    Positioned(
-                      bottom: 24,
-                      left: 24,
-                      child: _counterButton(dua, theme, isDark),
-                    ),
-                  Positioned(
-                    bottom: 24,
-                    right: 24,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: (isDark ? theme.cardColor : Colors.white)
-                            .withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: isDark ? 0.3 : 0.08,
-                            ),
-                            blurRadius: 12,
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.add),
-                            color: primaryGreen,
-                            tooltip: 'Increase text size',
-                            onPressed: () => _changeFont(dua, _fontStep),
-                          ),
-                          Text(
-                            '${dua.fontSize.round()}',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: theme.textTheme.bodyMedium?.color
-                                  ?.withValues(alpha: 0.6),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          IconAction(
-                            label: 'Decrease text size',
-                            onTap: () => _changeFont(dua, -_fontStep),
-                            child: const Padding(
-                              padding: EdgeInsets.all(8),
-                              child: Icon(Icons.remove, color: primaryGreen),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 2),
+          child: _galleryIndicator(visible.length, theme, isDark),
         ),
-        Positioned(
-          top: 8,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                '${_galleryIndex + 1} / ${visible.length}',
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+        Expanded(
+          child: PageView.builder(
+            controller: _pageController,
+            itemCount: visible.length,
+            onPageChanged: (i) => setState(() => _galleryIndex = i),
+            itemBuilder: (_, i) => AnimatedScale(
+              scale: i == _galleryIndex ? 1.0 : 0.95,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+              child: _galleryCard(visible[i], theme, isDark),
             ),
           ),
         ),
@@ -1339,23 +1273,343 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
     );
   }
 
+  Widget _galleryIndicator(int total, ThemeData theme, bool isDark) {
+    final progress = (_galleryIndex + 1) / total;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: primaryGreen.withValues(alpha: isDark ? 0.25 : 0.15),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${_galleryIndex + 1} / $total',
+            textDirection: TextDirection.ltr,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: primaryGreen,
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 80,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: progress),
+                duration: const Duration(milliseconds: 250),
+                builder: (context, v, child) => LinearProgressIndicator(
+                  value: v,
+                  minHeight: 4,
+                  backgroundColor: primaryGreen.withValues(alpha: 0.15),
+                  valueColor: const AlwaysStoppedAnimation(primaryGreen),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ornament() {
+    Widget line(bool fadeOut) => Expanded(
+      child: Container(
+        height: 1,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: fadeOut
+                ? [
+                    primaryGreen.withValues(alpha: 0.4),
+                    primaryGreen.withValues(alpha: 0),
+                  ]
+                : [
+                    primaryGreen.withValues(alpha: 0),
+                    primaryGreen.withValues(alpha: 0.4),
+                  ],
+          ),
+        ),
+      ),
+    );
+
+    return SizedBox(
+      height: 10,
+      child: Row(
+        children: [
+          line(false),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Transform.rotate(
+              angle: 0.7853981634, // 45°
+              child: Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: primaryGreen.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(1.5),
+                ),
+              ),
+            ),
+          ),
+          line(true),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepBtn(
+    IconData icon,
+    String label,
+    bool enabled,
+    VoidCallback onTap,
+  ) {
+    return Opacity(
+      opacity: enabled ? 1 : 0.35,
+      child: IconAction(
+        label: label,
+        onTap: enabled ? onTap : () {},
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Icon(icon, color: primaryGreen, size: 20),
+        ),
+      ),
+    );
+  }
+
+  Widget _galleryCard(_Dua dua, ThemeData theme, bool isDark) {
+    final shownCats = dua.categories.take(_maxGalleryCategories).toList();
+    final hiddenCats = dua.categories.length - shownCats.length;
+    final canDec = dua.fontSize > _minFontSize;
+    final canInc = dua.fontSize < _maxFontSize;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(6, 6, 6, 14),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.alphaBlend(
+              primaryGreen.withValues(alpha: isDark ? 0.10 : 0.07),
+              theme.cardColor,
+            ),
+            theme.cardColor,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(
+          color: primaryGreen.withValues(alpha: isDark ? 0.18 : 0.10),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: isDark ? 0.10 : 0.08),
+            blurRadius: 28,
+            offset: const Offset(0, 10),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.05),
+            blurRadius: 24,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          if (dua.categories.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final c in shownCats)
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: _badge(
+                        color: primaryGreen.withValues(
+                          alpha: isDark ? 0.22 : 0.12,
+                        ),
+                        child: Text(
+                          c,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: arabicFont,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: primaryGreen,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (hiddenCats > 0)
+                  GestureDetector(
+                    onTap: () => _showDuaCategories(dua),
+                    child: _badge(
+                      color: primaryGreen.withValues(
+                        alpha: isDark ? 0.32 : 0.2,
+                      ),
+                      child: Text(
+                        '+$hiddenCats',
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: primaryGreen,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          _ornament(),
+          const SizedBox(height: 6),
+          Expanded(
+            child: _ScrollableDuaText(
+              key: ValueKey(dua.id),
+              text: dua.text,
+              fontSize: dua.fontSize,
+              color: theme.textTheme.bodyLarge?.color,
+              fadeColor: theme.cardColor,
+            ),
+          ),
+          // fading divider
+          Container(
+            height: 1,
+            margin: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  primaryGreen.withValues(alpha: 0),
+                  primaryGreen.withValues(alpha: isDark ? 0.4 : 0.35),
+                  primaryGreen.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 60,
+            child: Row(
+              children: [
+                if (dua.hasCounter) _counterButton(dua, theme, isDark),
+                const Spacer(),
+                Container(
+                  decoration: BoxDecoration(
+                    color: primaryGreen.withValues(alpha: isDark ? 0.18 : 0.10),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: primaryGreen.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _stepBtn(
+                        Icons.remove_rounded,
+                        'Decrease text size',
+                        canDec,
+                        () => _changeFont(dua, -_fontStep),
+                      ),
+                      SizedBox(
+                        width: 30,
+                        child: Text(
+                          '${dua.fontSize.round()}',
+                          textAlign: TextAlign.center,
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: theme.textTheme.bodyMedium?.color
+                                ?.withValues(alpha: 0.75),
+                          ),
+                        ),
+                      ),
+                      _stepBtn(
+                        Icons.add_rounded,
+                        'Increase text size',
+                        canInc,
+                        () => _changeFont(dua, _fontStep),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _emptyState(ThemeData theme) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: primaryGreen.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.menu_book_outlined,
-                size: 64,
-                color: primaryGreen.withValues(alpha: .5),
+            SizedBox(
+              width: 170,
+              height: 170,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 170,
+                    height: 170,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: primaryGreen.withValues(alpha: 0.05),
+                    ),
+                  ),
+                  Container(
+                    width: 125,
+                    height: 125,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: primaryGreen.withValues(alpha: 0.09),
+                    ),
+                  ),
+                  Container(
+                    width: 84,
+                    height: 84,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [primaryGreen, secondaryGreen],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: primaryGreen.withValues(alpha: 0.35),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.auto_stories_rounded,
+                      color: Colors.white,
+                      size: 40,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 24),
@@ -1365,7 +1619,7 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
               style: TextStyle(
                 fontFamily: arabicFont,
                 fontWeight: FontWeight.bold,
-                fontSize: 17,
+                fontSize: 19,
                 color: theme.textTheme.bodyLarge?.color,
               ),
             ),
@@ -1376,9 +1630,37 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
               style: TextStyle(
                 fontFamily: arabicFont,
                 color: theme.textTheme.bodyMedium?.color?.withValues(
-                  alpha: 0.5,
+                  alpha: 0.55,
                 ),
-                fontSize: 13,
+                fontSize: 14,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 28),
+            ElevatedButton.icon(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                _showEditor();
+              },
+              icon: const Icon(Icons.add_rounded),
+              label: const Text(
+                "Add your first du'a",
+                style: TextStyle(
+                  fontFamily: arabicFont,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 3,
+                shadowColor: primaryGreen.withValues(alpha: 0.4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 14,
+                ),
+                shape: const StadiumBorder(),
               ),
             ),
           ],
@@ -1962,6 +2244,124 @@ class _CategoryNameDialogState extends State<_CategoryNameDialog> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ScrollableDuaText extends StatefulWidget {
+  final String text;
+  final double fontSize;
+  final Color? color;
+  final Color fadeColor;
+
+  const _ScrollableDuaText({
+    super.key,
+    required this.text,
+    required this.fontSize,
+    required this.color,
+    required this.fadeColor,
+  });
+
+  @override
+  State<_ScrollableDuaText> createState() => _ScrollableDuaTextState();
+}
+
+class _ScrollableDuaTextState extends State<_ScrollableDuaText> {
+  final ScrollController _controller = ScrollController();
+  bool _moreBelow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_update);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _update());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _update() {
+    if (!mounted || !_controller.hasClients) return;
+    final p = _controller.position;
+    final more = p.maxScrollExtent - p.pixels > 8;
+    if (more != _moreBelow) setState(() => _moreBelow = more);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<ScrollMetricsNotification>(
+      // fires when the content size changes (e.g. font size +/-)
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _update());
+        return false;
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return Stack(
+            children: [
+              Scrollbar(
+                controller: _controller,
+                thumbVisibility: true,
+                child: SingleChildScrollView(
+                  controller: _controller,
+                  physics: const BouncingScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text(
+                          widget.text,
+                          textAlign: TextAlign.center,
+                          textDirection: TextDirection.rtl,
+                          style: TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: widget.fontSize,
+                            fontWeight: FontWeight.w700,
+                            height: 1.9,
+                            color: widget.color,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (_moreBelow)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: Container(
+                      height: 44,
+                      alignment: Alignment.bottomCenter,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            widget.fadeColor.withValues(alpha: 0),
+                            widget.fadeColor,
+                          ],
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: Color(0xFF1FA45B),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

@@ -224,18 +224,32 @@ class _RemindersScreenState extends State<RemindersScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      floatingActionButton: (_loaded && _reminders.isNotEmpty)
+          ? FloatingActionButton.extended(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                _openEditor();
+              },
+              backgroundColor: _primaryGreen,
+              foregroundColor: Colors.white,
+              elevation: 4,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text(
+                'New reminder',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            )
+          : null,
       appBar: AppBar(
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
         backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        // same horizontal gradient as the header, so they blend
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [_primaryGreen, _secondaryGreen],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: _brandGradient),
         ),
         title: const Text(
           'Reminders',
@@ -265,7 +279,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                     ),
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
                     itemCount: visible.length,
                     itemBuilder: (_, i) => _card(visible[i], theme, isDark),
                   ),
@@ -277,53 +291,95 @@ class _RemindersScreenState extends State<RemindersScreen> {
 
   Widget _header() {
     final active = _reminders.where((r) => r.enabled && !r.isPassed).length;
+    final subtitle = _reminders.isEmpty
+        ? 'Never miss an extra prayer or dhikr'
+        : '$active active  ·  ${_reminders.length} total';
+
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(15, 20, 15, 26),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [_primaryGreen, _secondaryGreen]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Your Reminders',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _reminders.isEmpty
-                    ? 'Never miss an extra prayer or dhikr'
-                    : '$active active of ${_reminders.length}',
-                style: const TextStyle(color: Colors.white70),
-              ),
-            ],
-          ),
-          IconAction(
-            label: 'Add a reminder',
-            onTap: () {
-              HapticFeedback.selectionClick();
-              _openEditor();
-            },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .15),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white30),
-              ),
-              child: const Icon(Icons.add, color: Colors.white),
-            ),
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: _primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Your Reminders',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            subtitle,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white30),
+                    ),
+                    child: const Icon(
+                      Icons.notifications_active_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -359,54 +415,56 @@ class _RemindersScreenState extends State<RemindersScreen> {
   }
 
   Widget _filters(ThemeData theme, bool isDark) {
-    final gap = const SizedBox(width: 8);
+    const gap = SizedBox(width: 8);
+    int catCount(String c) => _reminders.where((r) => r.category == c).length;
+    int freqCount(ReminderFrequency f) =>
+        _reminders.where((r) => r.frequency == f).length;
+
     return Column(
       children: [
-        const SizedBox(height: 6),
-        // Categories: tap to filter, long-press a chip to delete it.
+        const SizedBox(height: 8),
+        // Categories: tap to filter, long-press a pill to delete it.
         SizedBox(
-          height: 46,
+          height: 50,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
             children: [
-              _chip(
+              _PillChip(
                 label: 'All',
+                badge: _reminders.length,
                 selected: _categoryFilter.isEmpty,
-                onTap: () => setState(_categoryFilter.clear),
-                theme: theme,
-                isDark: isDark,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(_categoryFilter.clear);
+                },
               ),
               for (final c in _categories) ...[
                 gap,
-                GestureDetector(
+                _PillChip(
+                  label: c,
+                  icon: reminderCategoryIcon(c),
+                  badge: catCount(c),
+                  selected: _categoryFilter.contains(c),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      if (!_categoryFilter.remove(c)) _categoryFilter.add(c);
+                    });
+                  },
                   onLongPress: () {
                     HapticFeedback.mediumImpact();
                     _deleteCategory(c);
                   },
-                  child: _chip(
-                    label: c,
-                    selected: _categoryFilter.contains(c),
-                    onTap: () => setState(() {
-                      if (!_categoryFilter.remove(c)) _categoryFilter.add(c);
-                    }),
-                    theme: theme,
-                    isDark: isDark,
-                  ),
                 ),
               ],
               gap,
-              ActionChip(
-                avatar: const Icon(Icons.add, size: 18, color: _primaryGreen),
-                label: const Text('New'),
-                backgroundColor: theme.cardColor,
-                side: BorderSide(color: _primaryGreen.withValues(alpha: 0.4)),
-                labelStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: _primaryGreen,
-                ),
-                onPressed: () async {
+              _PillChip(
+                label: 'New',
+                icon: Icons.add_rounded,
+                accent: true,
+                selected: false,
+                onTap: () async {
                   HapticFeedback.selectionClick();
                   final created = await _addCategory();
                   if (created != null && mounted) {
@@ -419,28 +477,34 @@ class _RemindersScreenState extends State<RemindersScreen> {
         ),
         if (_reminders.isNotEmpty)
           SizedBox(
-            height: 46,
+            height: 50,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
               children: [
-                _chip(
-                  label: 'All',
+                _PillChip(
+                  label: 'Any repeat',
+                  icon: Icons.repeat_rounded,
                   selected: _frequencyFilter.isEmpty,
-                  onTap: () => setState(_frequencyFilter.clear),
-                  theme: theme,
-                  isDark: isDark,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(_frequencyFilter.clear);
+                  },
                 ),
                 for (final f in ReminderFrequency.values) ...[
                   gap,
-                  _chip(
+                  _PillChip(
                     label: _freqLabel(f),
+                    badge: freqCount(f),
                     selected: _frequencyFilter.contains(f),
-                    onTap: () => setState(() {
-                      if (!_frequencyFilter.remove(f)) _frequencyFilter.add(f);
-                    }),
-                    theme: theme,
-                    isDark: isDark,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        if (!_frequencyFilter.remove(f)) {
+                          _frequencyFilter.add(f);
+                        }
+                      });
+                    },
                   ),
                 ],
               ],
@@ -451,8 +515,25 @@ class _RemindersScreenState extends State<RemindersScreen> {
   }
 
   Widget _card(Reminder r, ThemeData theme, bool isDark) {
-    final next = (r.enabled && !r.isPassed) ? r.nextOccurrence() : null;
+    final active = r.enabled && !r.isPassed;
+    final next = active ? r.nextOccurrence() : null;
     final muted = theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.6);
+
+    IconData statusIcon = Icons.schedule_rounded;
+    String statusText = '';
+    Color? statusColor = muted;
+    if (r.isPassed) {
+      statusIcon = Icons.history_rounded;
+      statusText = 'Already passed';
+      statusColor = Colors.orange;
+    } else if (!r.enabled) {
+      statusIcon = Icons.notifications_off_outlined;
+      statusText = 'Off';
+    } else if (next != null) {
+      statusText =
+          'Next: ${Reminder.scheduleSummary(ReminderFrequency.once, next)}';
+      statusColor = _primaryGreen;
+    }
 
     return Dismissible(
       key: ValueKey(r.id),
@@ -464,116 +545,224 @@ class _RemindersScreenState extends State<RemindersScreen> {
         return false;
       },
       background: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.only(right: 24),
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.only(right: 26),
         alignment: Alignment.centerRight,
         decoration: BoxDecoration(
           color: Colors.redAccent.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(22),
         ),
-        child: const Icon(Icons.delete_outline, color: Colors.redAccent),
+        child: const Icon(
+          Icons.delete_outline_rounded,
+          color: Colors.redAccent,
+        ),
       ),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
+        margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(
-          color: theme.cardColor,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: _primaryGreen.withValues(alpha: isDark ? 0.14 : 0.10),
+              blurRadius: 18,
+              spreadRadius: 1,
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () => _openEditor(r),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        child: Material(
+          color: theme.cardColor,
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _openEditor(r),
+            child: Stack(
               children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: _primaryGreen.withValues(
-                      alpha: isDark ? 0.18 : 0.12,
+                // accent strip
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 5,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: active
+                          ? const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [_primaryGreen, _secondaryGreen],
+                            )
+                          : null,
+                      color: active ? null : muted?.withValues(alpha: 0.3),
                     ),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    reminderCategoryIcon(r.category),
-                    color: _primaryGreen,
-                    size: 24,
                   ),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 8, 12),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        r.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: theme.textTheme.bodyLarge?.color,
+                      Expanded(
+                        child: Opacity(
+                          opacity: active ? 1 : 0.6,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  gradient: active
+                                      ? const LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [
+                                            _primaryGreen,
+                                            _secondaryGreen,
+                                          ],
+                                        )
+                                      : null,
+                                  color: active
+                                      ? null
+                                      : _primaryGreen.withValues(
+                                          alpha: isDark ? 0.18 : 0.12,
+                                        ),
+                                  borderRadius: BorderRadius.circular(15),
+                                  boxShadow: active
+                                      ? [
+                                          BoxShadow(
+                                            color: _primaryGreen.withValues(
+                                              alpha: 0.3,
+                                            ),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 4),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Icon(
+                                  reminderCategoryIcon(r.category),
+                                  color: active ? Colors.white : _primaryGreen,
+                                  size: 24,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      r.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: theme.textTheme.bodyLarge?.color,
+                                      ),
+                                    ),
+                                    if (r.body.trim().isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        r.body,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          height: 1.35,
+                                          color: muted,
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        if (r.category != null)
+                                          _badge(r.category!, isDark),
+                                        _badge(r.summary, isDark),
+                                      ],
+                                    ),
+                                    if (statusText.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            statusIcon,
+                                            size: 14,
+                                            color: statusColor,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Flexible(
+                                            child: Text(
+                                              statusText,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: statusColor,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      if (r.body.trim().isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          r.body,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: muted),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
+                      Column(
                         children: [
-                          if (r.category != null) _pill(r.category!, isDark),
-                          _pill(r.summary, isDark),
+                          Switch(
+                            value: active,
+                            activeThumbColor: _primaryGreen,
+                            onChanged: r.isPassed ? null : (v) => _toggle(r, v),
+                          ),
+                          IconButton(
+                            tooltip: 'Delete reminder',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 22,
+                              color: Colors.redAccent,
+                            ),
+                            onPressed: () => _confirmAndDelete(r),
+                          ),
                         ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        r.isPassed
-                            ? 'Already passed'
-                            : !r.enabled
-                            ? 'Off'
-                            : next == null
-                            ? ''
-                            : 'Next: ${Reminder.scheduleSummary(ReminderFrequency.once, next)}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: r.isPassed ? Colors.orange : muted,
-                        ),
                       ),
                     ],
                   ),
                 ),
-                Column(
-                  children: [
-                    Switch(
-                      value: r.enabled && !r.isPassed,
-                      activeThumbColor: _primaryGreen,
-                      onChanged: r.isPassed ? null : (v) => _toggle(r, v),
-                    ),
-                    IconButton(
-                      tooltip: 'Delete reminder',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        size: 22,
-                        color: Colors.redAccent,
-                      ),
-                      onPressed: () => _confirmAndDelete(r),
-                    ),
-                  ],
-                ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _badge(String text, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: _primaryGreen.withValues(alpha: isDark ? 0.18 : 0.10),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          color: _primaryGreen,
         ),
       ),
     );
@@ -599,41 +788,102 @@ class _RemindersScreenState extends State<RemindersScreen> {
 
   Widget _emptyState(ThemeData theme) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: _primaryGreen.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.notifications_none_rounded,
-                size: 64,
-                color: _primaryGreen.withValues(alpha: 0.5),
+            SizedBox(
+              width: 170,
+              height: 170,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 170,
+                    height: 170,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _primaryGreen.withValues(alpha: 0.05),
+                    ),
+                  ),
+                  Container(
+                    width: 125,
+                    height: 125,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _primaryGreen.withValues(alpha: 0.09),
+                    ),
+                  ),
+                  Container(
+                    width: 84,
+                    height: 84,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [_primaryGreen, _secondaryGreen],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _primaryGreen.withValues(alpha: 0.35),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.notifications_active_rounded,
+                      color: Colors.white,
+                      size: 40,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 24),
             Text(
               'No reminders yet',
               style: TextStyle(
-                fontSize: 17,
+                fontSize: 19,
                 fontWeight: FontWeight.bold,
                 color: theme.textTheme.bodyLarge?.color,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Tap + to schedule a reminder for an extra prayer, a fast, or anything else.',
+              'Schedule a reminder for an extra prayer, a fast, or anything else.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
+                height: 1.5,
                 color: theme.textTheme.bodyMedium?.color?.withValues(
-                  alpha: 0.5,
+                  alpha: 0.55,
                 ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            ElevatedButton.icon(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                _openEditor();
+              },
+              icon: const Icon(Icons.add_rounded),
+              label: const Text(
+                'Add your first reminder',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 3,
+                shadowColor: _primaryGreen.withValues(alpha: 0.4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 14,
+                ),
+                shape: const StadiumBorder(),
               ),
             ),
           ],
@@ -868,58 +1118,117 @@ class _ReminderEditorScreenState extends State<ReminderEditorScreen> {
     final fieldFill = isDark
         ? Colors.white.withValues(alpha: 0.06)
         : const Color(0xFFF4F7F5);
+    final textColor = theme.textTheme.bodyLarge?.color;
+
+    OutlineInputBorder outline(Color c, [double w = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: c, width: w),
+    );
 
     InputDecoration deco(String hint) => InputDecoration(
       hintText: hint,
+      hintStyle: TextStyle(
+        color: theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.4),
+      ),
       filled: true,
       fillColor: fieldFill,
       contentPadding: const EdgeInsets.all(16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
+      border: outline(Colors.transparent),
+      enabledBorder: outline(Colors.transparent),
+      focusedBorder: outline(_primaryGreen.withValues(alpha: 0.5), 1.5),
     );
 
     Widget label(String t) => Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 8),
-      child: Text(
-        t,
-        style: TextStyle(
-          fontWeight: FontWeight.w600,
-          fontSize: 13,
-          color: theme.textTheme.bodyLarge?.color,
-        ),
+      padding: const EdgeInsets.only(top: 22, bottom: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 14,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [_primaryGreen, _secondaryGreen],
+              ),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            t,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
+              color: textColor,
+            ),
+          ),
+        ],
       ),
     );
 
-    Widget tile(IconData icon, String text, VoidCallback onTap) => Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          decoration: BoxDecoration(
-            color: fieldFill,
+    Widget tile(
+      IconData icon,
+      String caption,
+      String text,
+      VoidCallback onTap,
+    ) {
+      return Expanded(
+        child: Material(
+          color: fieldFill,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
             borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 20, color: _primaryGreen),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: theme.textTheme.bodyLarge?.color,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: _primaryGreen.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, size: 18, color: _primaryGreen),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          caption,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: theme.textTheme.bodyMedium?.color
+                                ?.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: textColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    }
 
     const months = [
       'Jan',
@@ -937,21 +1246,24 @@ class _ReminderEditorScreenState extends State<ReminderEditorScreen> {
     ];
     final dateText = '${_when.day} ${months[_when.month - 1]} ${_when.year}';
 
+    final summary =
+        Reminder.scheduleSummary(_frequency, _when) +
+        (_frequency == ReminderFrequency.monthly && _when.day > 28
+            ? '\nMonths without a ${_when.day}th are skipped.'
+            : '');
+
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
         backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [_primaryGreen, _secondaryGreen],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: _brandGradient),
         ),
         title: Text(
           widget.existing == null ? 'New reminder' : 'Edit reminder',
@@ -964,13 +1276,13 @@ class _ReminderEditorScreenState extends State<ReminderEditorScreen> {
           if (widget.existing != null)
             IconButton(
               tooltip: 'Delete reminder',
-              icon: const Icon(Icons.delete_outline),
+              icon: const Icon(Icons.delete_outline_rounded),
               onPressed: _delete,
             ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         children: [
           label('Title'),
           TextField(
@@ -978,6 +1290,7 @@ class _ReminderEditorScreenState extends State<ReminderEditorScreen> {
             maxLength: 60,
             textCapitalization: TextCapitalization.sentences,
             cursorColor: _primaryGreen,
+            style: TextStyle(fontWeight: FontWeight.w600, color: textColor),
             decoration: deco('e.g. Duha prayer').copyWith(counterText: ''),
           ),
           label('Description (optional)'),
@@ -987,6 +1300,7 @@ class _ReminderEditorScreenState extends State<ReminderEditorScreen> {
             maxLines: 6,
             textCapitalization: TextCapitalization.sentences,
             cursorColor: _primaryGreen,
+            style: TextStyle(color: textColor, height: 1.4),
             decoration: deco('What should the notification say?'),
           ),
           label('Category (optional)'),
@@ -995,45 +1309,74 @@ class _ReminderEditorScreenState extends State<ReminderEditorScreen> {
             runSpacing: 8,
             children: [
               for (final c in _cats)
-                ChoiceChip(
-                  avatar: Icon(
-                    reminderCategoryIcon(c),
-                    size: 16,
-                    color: _category == c ? Colors.white : _primaryGreen,
-                  ),
-                  label: Text(c),
+                _PillChip(
+                  label: c,
+                  icon: reminderCategoryIcon(c),
                   selected: _category == c,
-                  showCheckmark: false,
-                  selectedColor: _primaryGreen,
-                  labelStyle: TextStyle(
-                    fontSize: 13,
-                    color: _category == c
-                        ? Colors.white
-                        : theme.textTheme.bodyMedium?.color,
-                  ),
-                  // Tap the selected chip again to clear it.
-                  onSelected: (_) =>
-                      setState(() => _category = _category == c ? null : c),
+                  // Tap the selected pill again to clear it.
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _category = _category == c ? null : c);
+                  },
                 ),
-              ActionChip(
-                avatar: const Icon(Icons.add, size: 16, color: _primaryGreen),
-                label: const Text('New'),
-                labelStyle: const TextStyle(fontSize: 13, color: _primaryGreen),
-                onPressed: _newCategory,
+              _PillChip(
+                label: 'New',
+                icon: Icons.add_rounded,
+                accent: true,
+                selected: false,
+                onTap: _newCategory,
               ),
             ],
           ),
           label('Repeat'),
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<ReminderFrequency>(
-              showSelectedIcon: false,
-              segments: [
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: fieldFill,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
                 for (final f in ReminderFrequency.values)
-                  ButtonSegment(value: f, label: Text(_freqLabel(f))),
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _frequency = f);
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          gradient: _frequency == f ? _brandGradient : null,
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: _frequency == f
+                              ? [
+                                  BoxShadow(
+                                    color: _primaryGreen.withValues(alpha: 0.3),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Text(
+                          _freqLabel(f),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: _frequency == f
+                                ? Colors.white
+                                : theme.textTheme.bodyMedium?.color,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
-              selected: {_frequency},
-              onSelectionChanged: (s) => setState(() => _frequency = s.first),
             ),
           ),
           label(
@@ -1043,80 +1386,126 @@ class _ReminderEditorScreenState extends State<ReminderEditorScreen> {
           ),
           Row(
             children: [
-              tile(Icons.calendar_today_rounded, dateText, _pickDate),
+              tile(Icons.calendar_today_rounded, 'Date', dateText, _pickDate),
               const SizedBox(width: 10),
               tile(
                 Icons.access_time_rounded,
+                'Time',
                 TimeOfDay.fromDateTime(_when).format(context),
                 _pickTime,
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: _primaryGreen.withValues(alpha: isDark ? 0.15 : 0.08),
-              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(
+                colors: [
+                  _primaryGreen.withValues(alpha: isDark ? 0.22 : 0.12),
+                  _secondaryGreen.withValues(alpha: isDark ? 0.10 : 0.05),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _primaryGreen.withValues(alpha: 0.2)),
             ),
             child: Row(
               children: [
-                const Icon(
-                  Icons.notifications_active_rounded,
-                  size: 20,
-                  color: _primaryGreen,
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: _brandGradient,
+                  ),
+                  child: const Icon(
+                    Icons.notifications_active_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    Reminder.scheduleSummary(_frequency, _when) +
-                        (_frequency == ReminderFrequency.monthly &&
-                                _when.day > 28
-                            ? '\nMonths without a ${_when.day}th are skipped.'
-                            : ''),
+                    summary,
                     style: TextStyle(
                       fontSize: 13,
+                      height: 1.4,
                       fontWeight: FontWeight.w600,
-                      color: theme.textTheme.bodyLarge?.color,
+                      color: textColor,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _saving ? null : _save,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryGreen,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
+          const SizedBox(height: 28),
+          Opacity(
+            opacity: _saving ? 0.6 : 1,
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: _brandGradient,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: _primaryGreen.withValues(alpha: 0.35),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-              child: const Text(
-                'Save',
-                style: TextStyle(fontWeight: FontWeight.bold),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: _saving ? null : _save,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (_saving)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: Colors.white,
+                            ),
+                          )
+                        else
+                          const Icon(Icons.check_rounded, color: Colors.white),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'Save reminder',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
           if (widget.existing != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: _delete,
-                icon: const Icon(Icons.delete_outline),
+                icon: const Icon(Icons.delete_outline_rounded),
                 label: const Text('Delete reminder'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.redAccent,
-                  side: const BorderSide(color: Colors.redAccent),
+                  side: BorderSide(
+                    color: Colors.redAccent.withValues(alpha: 0.6),
+                  ),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                 ),
               ),
@@ -1126,4 +1515,121 @@ class _ReminderEditorScreenState extends State<ReminderEditorScreen> {
       ),
     );
   }
+}
+
+const LinearGradient _brandGradient = LinearGradient(
+  colors: [_primaryGreen, _secondaryGreen],
+);
+
+class _PillChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final IconData? icon;
+  final int? badge;
+  final bool accent; // outlined "New" style
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  const _PillChip({
+    required this.label,
+    required this.selected,
+    this.icon,
+    this.badge,
+    this.accent = false,
+    this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final textColor = selected
+        ? Colors.white
+        : accent
+        ? _primaryGreen
+        : theme.textTheme.bodyMedium?.color;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        gradient: selected ? _brandGradient : null,
+        color: selected ? null : theme.cardColor,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: selected ? Colors.transparent : primaryBorder(isDark, accent),
+        ),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: _primaryGreen.withValues(alpha: 0.3),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(
+                    icon,
+                    size: 17,
+                    color: selected ? Colors.white : _primaryGreen,
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+                if (badge != null) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? Colors.white.withValues(alpha: 0.25)
+                          : _primaryGreen.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$badge',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: selected ? Colors.white : _primaryGreen,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static Color primaryBorder(bool isDark, bool accent) => accent
+      ? _primaryGreen.withValues(alpha: 0.4)
+      : _primaryGreen.withValues(alpha: isDark ? 0.25 : 0.18);
 }
