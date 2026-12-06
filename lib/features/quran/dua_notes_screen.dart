@@ -713,26 +713,7 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
       },
       child: Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
-        floatingActionButton: (_isGalleryMode || _duaList.isEmpty)
-            ? null
-            : FloatingActionButton.extended(
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  _showEditor();
-                },
-                backgroundColor: primaryGreen,
-                foregroundColor: Colors.white,
-                elevation: 4,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text(
-                  "New du'a",
-                  style: TextStyle(
-                    fontFamily: arabicFont,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
+
         appBar: AppBar(
           elevation: 0,
           scrolledUnderElevation: 0,
@@ -832,8 +813,7 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
         child: Stack(
           children: [
-            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
-            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            //Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 6, 16, 24),
               child: Row(
@@ -875,26 +855,52 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
                       ],
                     ),
                   ),
-                  IconAction(
-                    label: 'Open gallery view',
-                    onTap: () {
-                      if (_visible.isEmpty) return;
-                      HapticFeedback.selectionClick();
-                      _openGallery(_visible.length - 1);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white30),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconAction(
+                        label: 'Open gallery view',
+                        onTap: () {
+                          if (_visible.isEmpty) return;
+                          HapticFeedback.selectionClick();
+                          _openGallery(_visible.length - 1);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white30),
+                          ),
+                          child: const Icon(
+                            Icons.auto_stories_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.auto_stories_rounded,
-                        color: Colors.white,
-                        size: 22,
+                      const SizedBox(width: 10),
+                      IconAction(
+                        label: "Add a new dua",
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _showEditor();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white30),
+                          ),
+                          child: const Icon(
+                            Icons.add_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -920,7 +926,7 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
       );
     }
     return ReorderableListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
       itemCount: visible.length,
       buildDefaultDragHandles: false, // no drag icons, long press only
       onReorderStart: (_) => HapticFeedback.mediumImpact(),

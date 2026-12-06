@@ -224,22 +224,6 @@ class _RemindersScreenState extends State<RemindersScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      floatingActionButton: (_loaded && _reminders.isNotEmpty)
-          ? FloatingActionButton.extended(
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                _openEditor();
-              },
-              backgroundColor: _primaryGreen,
-              foregroundColor: Colors.white,
-              elevation: 4,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text(
-                'New reminder',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-            )
-          : null,
       appBar: AppBar(
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -279,7 +263,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                     ),
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
                     itemCount: visible.length,
                     itemBuilder: (_, i) => _card(visible[i], theme, isDark),
                   ),
@@ -321,8 +305,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
         child: Stack(
           children: [
-            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
-            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            //Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
               child: Row(
@@ -362,17 +345,24 @@ class _RemindersScreenState extends State<RemindersScreen> {
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white30),
-                    ),
-                    child: const Icon(
-                      Icons.notifications_active_rounded,
-                      color: Colors.white,
-                      size: 22,
+                  IconAction(
+                    label: 'Add a reminder',
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _openEditor();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white30),
+                      ),
+                      child: const Icon(
+                        Icons.add_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
                     ),
                   ),
                 ],
