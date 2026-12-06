@@ -23,6 +23,7 @@ import json
 import statistics
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -72,6 +73,17 @@ STRIP_CHARS = [
 ]
 STRIP_TABLE = dict.fromkeys(STRIP_CHARS) # maps each to None = delete
 
+# ── Line balancing ──
+
+BALANCE_LINES = False
+KEEP_SURAH_LAST_LINE = True # leave a surah's short last line alone
+SKIP_BALANCE_PAGES = {1, 2, 602, 603, 604} # centered pages in the app
+
+END_WIDTH = 3.0 # an ayah-end marker with its number
+SPACE_WIDTH = 0.6 # per element, for the space after it
+WIDE_LETTERS = set("سشصضعغفقكمهـ")
+NARROW_LETTERS = set("اإأآلرزوذدىي")
+
 def strip_marks(text):
 return text.translate(STRIP_TABLE)
 
@@ -88,6 +100,7 @@ self.recovered = [] # markers placed by the fallback
 self.placed = [] # (surah, ayah, is_end, pos, page, line)
 self.marks_removed = 0 # marks stripped from word text
 self.empty_words = 0 # items that were only a mark
+self.balanced_lines = 0 # lines whose content changed when balancing
 
 # ───────────── Networking ─────────────
 
@@ -381,6 +394,116 @@ return
         st.ayah_ends[(s, a)] += 1
         st.recovered.append(f"{s}:{a} -> page {page} line {line['line_number']}")
 
+# ───────────── Line balancing ─────────────
+
+def text_width(s):
+"""Rough width of Arabic text in letter units. Marks add no width."""
+w = 0.0
+for ch in s:
+if unicodedata.category(ch).startswith("M"):
+continue
+w += 1.4 if ch in WIDE_LETTERS else 0.6 if ch in NARROW_LETTERS else 1.0
+return w
+
+def to_units(elements):
+"""Group elements so an end marker always stays with the word before it."""
+units = []
+for e in elements:
+if e["type"] == "ayah_end" and units:
+units[-1].append(e)
+else:
+units.append([e])
+return units
+
+def unit_width(u):
+return sum(
+(END_WIDTH if e["type"] == "ayah_end" else text_width(e.get("text") or "")) + SPACE_WIDTH
+for e in u
+)
+
+def partition(units, k):
+"""Split units into k consecutive groups with the most even widths.
+
+    Returns None if no valid split is found (the caller then keeps the page).
+    """
+    n = len(units)
+    P = [0.0]
+    for u in units:
+        P.append(P[-1] + unit_width(u))
+    target = P[n] / k
+    window = max(4, 3 * n // k + 2)       # a line never needs more than this
+    INF = float("inf")
+
+    dp = [[INF] * (n + 1) for _ in range(k + 1)]
+    cut = [[0] * (n + 1) for _ in range(k + 1)]
+    dp[0][0] = 0.0
+    for m in range(1, k + 1):
+        for j in range(m, n - (k - m) + 1):
+            for i in range(max(m - 1, j - window), j):
+                if dp[m - 1][i] == INF:
+                    continue
+                c = dp[m - 1][i] + (P[j] - P[i] - target) ** 2
+                if c < dp[m][j]:
+                    dp[m][j], cut[m][j] = c, i
+
+    if dp[k][n] == INF:
+        return None
+
+    groups, j = [], n
+    for m in range(k, 0, -1):
+        i = cut[m][j]
+        groups.append(units[i:j])
+        j = i
+    return groups[::-1]
+
+def balance_pages(pages, surahs, st):
+"""Redistribute words over each page's lines so line widths are even.
+
+    Page and ayah order never change. Runs of consecutive lines (split at the
+    surah-name/basmala gaps) are balanced separately over the same number of
+    lines, so line numbers stay put.
+    """
+    changed = 0
+    for n in range(1, TOTAL_PAGES + 1):
+        if n in SKIP_BALANCE_PAGES:
+            continue
+        lines = sorted(pages[str(n)]["lines"], key=lambda l: l["line_number"])
+
+        runs = []
+        for l in lines:
+            if runs and l["line_number"] == runs[-1][-1]["line_number"] + 1:
+                runs[-1].append(l)
+            else:
+                runs.append([l])
+
+        for run in runs:
+            body = run
+            last = run[-1]["elements"][-1] if run[-1]["elements"] else None
+            if (
+                KEEP_SURAH_LAST_LINE
+                and last
+                and last["type"] == "ayah_end"
+                and last["ayah"] == surahs[last["surah"]]["verses_count"]
+            ):
+                body = run[:-1]
+            if len(body) < 2:
+                continue
+
+            units = to_units([e for l in body for e in l["elements"]])
+            if len(units) < len(body):
+                continue
+
+            groups = partition(units, len(body))
+            if groups is None:
+                continue
+
+            for line, group in zip(body, groups):
+                new = [e for u in group for e in u]
+                if new != line["elements"]:
+                    changed += 1
+                line["elements"] = new
+    st.balanced_lines = changed
+
 # ───────────── Validation ─────────────
 
 def check_reading_order(st, problems):
@@ -479,6 +602,17 @@ problems, info = [], []
             f"expected {TOTAL_WORDS}"
         )
 
+    # Balancing moves words between lines; the total must be unchanged.
+    stored = sum(
+        1
+        for pg in pages.values()
+        for l in pg["lines"]
+        for e in l["elements"]
+        if e["type"] == "word"
+    )
+    if stored != st.words_kept:
+        problems.append(f"words in output {stored}, expected {st.words_kept}")
+
     check_reading_order(st, problems)
 
     info.append(f"char types seen: {dict(st.char_types)}")
@@ -487,6 +621,7 @@ problems, info = [], []
     info.append(f"words stored: {st.words_kept}")
     info.append(f"marks removed from word text: {st.marks_removed}")
     info.append(f"items that were only a mark (dropped): {st.empty_words}")
+    info.append(f"lines changed by balancing: {st.balanced_lines}")
     if st.recovered:
         info.append(f"end markers placed by fallback ({len(st.recovered)}):")
         info.extend("  " + r for r in st.recovered)
@@ -494,7 +629,7 @@ problems, info = [], []
         counts = [c for c, _, _ in words_per_line]
         info.append(
             f"words per line: min {min(counts)}, median {statistics.median(counts)}, "
-            f"max {max(counts)} (varies by design in a justified mushaf)"
+            f"max {max(counts)}"
         )
         longest = sorted(words_per_line, reverse=True)[:10]
         info.append(
@@ -525,6 +660,9 @@ surahs = fetch_surahs()
     }
 
     recover_missing_ends(pages, surahs, st)
+
+    if BALANCE_LINES:
+        balance_pages(pages, surahs, st)
 
     problems, info = validate(pages, surahs, st)
     problems = st.issues + problems
