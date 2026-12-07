@@ -877,31 +877,6 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
                 height: 1.5,
               ),
             ),
-            if (tabIndex == 0) ...[
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  _addGoal();
-                },
-                icon: const Icon(Icons.add_rounded),
-                label: const Text(
-                  'Add your first goal',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryGreen,
-                  foregroundColor: Colors.white,
-                  elevation: 3,
-                  shadowColor: primaryGreen.withValues(alpha: 0.4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 14,
-                  ),
-                  shape: const StadiumBorder(),
-                ),
-              ),
-            ],
           ],
         ),
       ),
