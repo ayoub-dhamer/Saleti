@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:quran/quran.dart' as quran;
 import 'package:saleti/features/quran/khatm_screen.dart';
 import 'package:saleti/utils/date_helpers.dart';
@@ -60,6 +60,12 @@ class SurahGoal extends HiveObject {
 
 const Color primaryGreen = Color(0xFF1FA45B);
 const Color secondaryGreen = Color(0xFF4FC3A1);
+
+const Color _gold = Color(0xFFE0A526);
+
+const LinearGradient _brandGradient = LinearGradient(
+  colors: [primaryGreen, secondaryGreen],
+);
 
 class SurahGoalsScreen extends StatefulWidget {
   const SurahGoalsScreen({super.key});
@@ -181,7 +187,28 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
   }
 
   Widget _goalCard(SurahGoal goal, int index, ThemeData theme, bool isDark) {
-    final progress = goal.progress;
+    final progress = goal.progress.clamp(0.0, 1.0);
+    final Color accent = goal.isCompleted
+        ? _gold
+        : goal.isExpired
+        ? Colors.redAccent
+        : primaryGreen;
+    final Color accent2 = goal.isCompleted
+        ? const Color(0xFFF2C94C)
+        : goal.isExpired
+        ? const Color(0xFFFF8A80)
+        : secondaryGreen;
+
+    final IconData statusIcon = goal.isCompleted
+        ? Icons.emoji_events_rounded
+        : goal.isExpired
+        ? Icons.timer_off_rounded
+        : Icons.local_fire_department_rounded;
+    final String statusText = goal.isCompleted
+        ? 'Completed'
+        : goal.isExpired
+        ? 'Expired'
+        : 'In progress';
 
     String? buildDeadlineIndicator(SurahGoal goal) {
       if (goal.deadline == null || goal.isCompleted) return null;
@@ -209,6 +236,99 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
 
     final deadlineIndicator = buildDeadlineIndicator(goal);
 
+    Future<void> openReader() async {
+      final int startPage = surahStartPages[goal.surahNumber] ?? 1;
+      final int endPage = surahEndPages[goal.surahNumber] ?? 604;
+
+      final result = await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MushafPageScreen(
+            startPage: startPage,
+            endPage: endPage,
+            readingMode: ReadingMode.goal,
+            storageKey: 'last_read_goals',
+            surahGoal: goal,
+          ),
+        ),
+      );
+      if (result == true) _loadGoals();
+    }
+
+    Future<void> markOneDone() async {
+      HapticFeedback.selectionClick();
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          final dialogTheme = Theme.of(dialogContext);
+          return AlertDialog(
+            backgroundColor: dialogTheme.cardColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            icon: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: primaryGreen.withValues(alpha: 0.12),
+              ),
+              child: const Icon(
+                Icons.check_circle_outline_rounded,
+                color: primaryGreen,
+                size: 30,
+              ),
+            ),
+            title: Text(
+              'Confirm Recitation',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: dialogTheme.textTheme.bodyLarge?.color,
+              ),
+            ),
+            content: Text(
+              'Did you finish reciting ${goal.surahName}?',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: dialogTheme.textTheme.bodyMedium?.color?.withValues(
+                  alpha: 0.7,
+                ),
+              ),
+            ),
+            actionsAlignment: MainAxisAlignment.center,
+            actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryGreen,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text(
+                  'Yes',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (confirm == true) {
+        await _service.incrementProgress(goal);
+        await _loadGoals();
+      }
+    }
+
+    final canAct = !goal.isCompleted && !goal.isExpired;
+
     return TweenAnimationBuilder<double>(
       key: ValueKey('goal_${goal.surahNumber}_${goal.label}'),
       tween: Tween(begin: 0, end: 1),
@@ -224,89 +344,123 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
       child: _card(
         theme: theme,
         isDark: isDark,
+        accent: accent,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // ── Title row ──
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
+                Container(
+                  width: 46,
+                  height: 46,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [accent, accent2],
+                    ),
+                    borderRadius: BorderRadius.circular(15),
+                    boxShadow: [
+                      BoxShadow(
+                        color: accent.withValues(alpha: 0.3),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
                   child: Text(
-                    goal.surahName,
-                    style: TextStyle(
-                      fontSize: 17,
+                    '${goal.surahNumber}',
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      color: Colors.white,
                       fontWeight: FontWeight.bold,
-                      color: theme.textTheme.bodyLarge?.color,
-                    ), // CHANGED
+                      fontSize: 16,
+                    ),
                   ),
                 ),
-                if (goal.isExpired)
-                  Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.timer_off_rounded,
-                          color: Colors.red,
-                          size: 14,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        goal.surahName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: theme.textTheme.bodyLarge?.color,
                         ),
-                        SizedBox(width: 4),
-                        Text(
-                          'Expired',
-                          style: TextStyle(
-                            color: Colors.red,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(statusIcon, size: 14, color: accent),
+                          const SizedBox(width: 4),
+                          Text(
+                            statusText,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ),
+                ),
                 IconAction(
                   label: 'Delete goal for ${goal.surahName}',
                   onTap: () => _confirmDelete(goal),
                   child: Container(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(9),
                     decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(10),
+                      color: Colors.redAccent.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
-                      Icons.delete_outline,
-                      color: Colors.red,
-                      size: 18,
+                      Icons.delete_outline_rounded,
+                      color: Colors.redAccent,
+                      size: 19,
                     ),
                   ),
                 ),
               ],
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
 
+            // ── Stats ──
             Row(
               children: [
                 Expanded(
-                  child: _statChip('Target', '${goal.targetCount}×', isDark),
+                  child: _statChip(
+                    Icons.flag_rounded,
+                    'Target',
+                    '${goal.targetCount}×',
+                    isDark,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _statChip('Done', '${goal.completedCount}×', isDark),
+                  child: _statChip(
+                    Icons.check_circle_rounded,
+                    'Done',
+                    '${goal.completedCount}×',
+                    isDark,
+                  ),
                 ),
                 if (goal.deadline != null) ...[
                   const SizedBox(width: 8),
                   Expanded(
                     child: _statChip(
+                      Icons.event_rounded,
                       'Deadline',
-                      DateFormat('MMM d y').format(goal.deadline!),
+                      DateFormat('MMM d, y').format(goal.deadline!),
                       isDark,
                     ),
                   ),
@@ -319,12 +473,12 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
-                  vertical: 6,
+                  vertical: 7,
                 ),
                 decoration: BoxDecoration(
                   color: Colors.blueGrey.withValues(
                     alpha: isDark ? 0.18 : 0.08,
-                  ), // CHANGED
+                  ),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
@@ -336,7 +490,7 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
                       color: isDark
                           ? Colors.blueGrey.shade200
                           : Colors.blueGrey,
-                    ), // CHANGED
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       deadlineIndicator,
@@ -346,7 +500,7 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
                         color: isDark
                             ? Colors.blueGrey.shade200
                             : Colors.blueGrey,
-                      ), // CHANGED
+                      ),
                     ),
                   ],
                 ),
@@ -355,47 +509,60 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
 
             const SizedBox(height: 16),
 
+            // ── Progress ──
             TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: progress),
               duration: const Duration(milliseconds: 800),
               curve: Curves.easeOutCubic,
               builder: (context, value, child) {
-                final textColor = value < 0.3
-                    ? (isDark ? Colors.white : Colors.black87)
-                    : Colors.white; // CHANGED
-                return Stack(
-                  alignment: Alignment.center,
+                return Row(
                   children: [
-                    Container(
-                      height: 16,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.grey.shade200, // CHANGED
-                      ),
-                    ),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: LinearProgressIndicator(
-                        value: value,
-                        minHeight: 16,
-                        backgroundColor: Colors.transparent,
-                        valueColor: AlwaysStoppedAnimation(
-                          goal.isExpired
-                              ? Colors.red
-                              : goal.isCompleted
-                              ? Colors.blueGrey
-                              : primaryGreen,
+                    Expanded(
+                      child: Container(
+                        height: 10,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : Colors.grey.shade200,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: value,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                gradient: LinearGradient(
+                                  colors: [accent, accent2],
+                                ),
+                                boxShadow: value > 0
+                                    ? [
+                                        BoxShadow(
+                                          color: accent.withValues(alpha: 0.35),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    Text(
-                      "${(value * 100).toStringAsFixed(0)}%",
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 38,
+                      child: Text(
+                        '${(value * 100).toStringAsFixed(0)}%',
+                        textAlign: TextAlign.right,
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: accent,
+                        ),
                       ),
                     ),
                   ],
@@ -405,46 +572,65 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
 
             const SizedBox(height: 16),
 
+            // ── Actions ──
             Row(
               children: [
                 Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.menu_book, size: 18),
-                    label: Text(goal.isCompleted ? 'Completed' : 'Read'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryGreen,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: isDark
-                          ? Colors.white12
-                          : Colors.grey.shade200, // CHANGED
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 0,
-                    ),
-                    onPressed: goal.isCompleted
-                        ? null
-                        : () async {
-                            final int startPage =
-                                surahStartPages[goal.surahNumber] ?? 1;
-                            final int endPage =
-                                surahEndPages[goal.surahNumber] ?? 604;
-
-                            final result = await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => MushafPageScreen(
-                                  startPage: startPage,
-                                  endPage: endPage,
-                                  readingMode: ReadingMode.goal,
-                                  storageKey: 'last_read_goals',
-                                  surahGoal: goal,
+                  child: Opacity(
+                    opacity: goal.isCompleted ? 0.55 : 1,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: goal.isCompleted ? null : _brandGradient,
+                        color: goal.isCompleted
+                            ? (isDark ? Colors.white12 : Colors.grey.shade200)
+                            : null,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: goal.isCompleted
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: primaryGreen.withValues(alpha: 0.3),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4),
                                 ),
-                              ),
-                            );
-                            if (result == true) _loadGoals();
-                          },
+                              ],
+                      ),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: goal.isCompleted ? null : openReader,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  goal.isCompleted
+                                      ? Icons.check_rounded
+                                      : Icons.menu_book_rounded,
+                                  size: 19,
+                                  color: goal.isCompleted
+                                      ? theme.textTheme.bodyMedium?.color
+                                      : Colors.white,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  goal.isCompleted ? 'Completed' : 'Read',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                    color: goal.isCompleted
+                                        ? theme.textTheme.bodyMedium?.color
+                                        : Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -454,78 +640,28 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
                       : goal.isExpired
                       ? '${goal.surahName} goal expired'
                       : 'Mark one recitation of ${goal.surahName} complete',
-                  onTap: goal.isCompleted || goal.isExpired
-                      ? () {}
-                      : () async {
-                          HapticFeedback.selectionClick();
-                          final confirm = await showDialog<bool>(
-                            context: context,
-                            builder: (dialogContext) {
-                              final dialogTheme = Theme.of(dialogContext);
-                              return AlertDialog(
-                                backgroundColor: dialogTheme.cardColor,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                                title: Text(
-                                  'Confirm Recitation',
-                                  style: TextStyle(
-                                    color:
-                                        dialogTheme.textTheme.bodyLarge?.color,
-                                  ),
-                                ),
-                                content: Text(
-                                  'Did you finish reciting this surah?',
-                                  style: TextStyle(
-                                    color: dialogTheme
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.color
-                                        ?.withValues(alpha: 0.7),
-                                  ),
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(dialogContext, false),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: primaryGreen,
-                                    ),
-                                    onPressed: () =>
-                                        Navigator.pop(dialogContext, true),
-                                    child: const Text(
-                                      'Yes',
-                                      style: TextStyle(color: Colors.white),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          );
-
-                          if (confirm == true) {
-                            await _service.incrementProgress(goal);
-                            await _loadGoals();
-                          }
-                        },
+                  onTap: canAct ? markOneDone : () {},
                   child: Container(
-                    padding: const EdgeInsets.all(14),
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
-                      color: (goal.isCompleted || goal.isExpired)
-                          ? (isDark
+                      color: canAct
+                          ? primaryGreen.withValues(alpha: 0.12)
+                          : (isDark
                                 ? Colors.white.withValues(alpha: 0.06)
-                                : Colors.grey.shade100)
-                          : primaryGreen.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
+                                : Colors.grey.shade100),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: canAct
+                            ? primaryGreen.withValues(alpha: 0.3)
+                            : Colors.transparent,
+                      ),
                     ),
                     child: Icon(
-                      Icons.add,
-                      color: (goal.isCompleted || goal.isExpired)
-                          ? (isDark ? Colors.white38 : Colors.grey.shade400)
-                          : primaryGreen,
+                      Icons.add_rounded,
+                      color: canAct
+                          ? primaryGreen
+                          : (isDark ? Colors.white38 : Colors.grey.shade400),
                     ),
                   ),
                 ),
@@ -537,36 +673,95 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
     );
   }
 
-  Widget _statChip(String label, String value, bool isDark) {
+  Widget _statChip(IconData icon, String label, String value, bool isDark) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
         color: isDark
             ? Colors.white.withValues(alpha: 0.06)
-            : const Color(0xFFF4F6F8), // CHANGED
-        borderRadius: BorderRadius.circular(10),
+            : const Color(0xFFF4F6F8),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              color: isDark ? Colors.white70 : Colors.grey.shade600,
-              fontWeight: FontWeight.w600,
-            ),
-          ), // CHANGED
-          const SizedBox(height: 2),
+          Row(
+            children: [
+              Icon(icon, size: 12, color: primaryGreen),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: isDark ? Colors.white60 : Colors.grey.shade600,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 13.5,
               fontWeight: FontWeight.bold,
               color: isDark ? Colors.white : Colors.black87,
             ),
-          ), // CHANGED
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _card({
+    required Widget child,
+    required ThemeData theme,
+    required bool isDark,
+    Color accent = primaryGreen,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: isDark ? 0.12 : 0.09),
+            blurRadius: 18,
+            spreadRadius: 1,
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          color: theme.cardColor,
+          child: Stack(
+            children: [
+              // accent strip on the left edge
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 5,
+                child: Container(color: accent),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(21, 16, 16, 16),
+                child: child,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -582,10 +777,10 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       itemCount: goals.length,
       itemBuilder: (_, i) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.only(bottom: 14),
         child: _goalCard(goals[i], i, theme, isDark),
       ),
     );
@@ -594,60 +789,119 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
   Widget _emptyState(int tabIndex, ThemeData theme) {
     final config = switch (tabIndex) {
       0 => (
-        Icons.flag_outlined,
+        Icons.flag_rounded,
         'No active goals',
         'Set a target and start tracking your recitation.',
       ),
       1 => (
-        Icons.emoji_events_outlined,
+        Icons.emoji_events_rounded,
         'No completed goals yet',
         'Finished goals will show up here.',
       ),
       _ => (
-        Icons.timer_off_outlined,
+        Icons.timer_off_rounded,
         'No expired goals',
         'Goals that pass their deadline appear here.',
       ),
     };
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: primaryGreen.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                config.$1,
-                size: 48,
-                color: primaryGreen.withValues(alpha: 0.5),
+            SizedBox(
+              width: 150,
+              height: 150,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 150,
+                    height: 150,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: primaryGreen.withValues(alpha: 0.05),
+                    ),
+                  ),
+                  Container(
+                    width: 110,
+                    height: 110,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: primaryGreen.withValues(alpha: 0.09),
+                    ),
+                  ),
+                  Container(
+                    width: 74,
+                    height: 74,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [primaryGreen, secondaryGreen],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: primaryGreen.withValues(alpha: 0.35),
+                          blurRadius: 16,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Icon(config.$1, color: Colors.white, size: 34),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 22),
             Text(
               config.$2,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                fontSize: 15,
+                fontSize: 18,
                 color: theme.textTheme.bodyLarge?.color,
               ),
-            ), // CHANGED
-            const SizedBox(height: 6),
+            ),
+            const SizedBox(height: 8),
             Text(
               config.$3,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: theme.textTheme.bodyMedium?.color?.withValues(
-                  alpha: 0.5,
+                  alpha: 0.55,
                 ),
-                fontSize: 12.5,
-              ), // CHANGED
+                fontSize: 13.5,
+                height: 1.5,
+              ),
             ),
+            if (tabIndex == 0) ...[
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  _addGoal();
+                },
+                icon: const Icon(Icons.add_rounded),
+                label: const Text(
+                  'Add your first goal',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryGreen,
+                  foregroundColor: Colors.white,
+                  elevation: 3,
+                  shadowColor: primaryGreen.withValues(alpha: 0.4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                  shape: const StadiumBorder(),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -660,27 +914,32 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
     final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor, // CHANGED
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
         title: const Text(
           'Surah Goals',
           style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
+        // same horizontal gradient as the header, so they blend
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [primaryGreen, secondaryGreen],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: _brandGradient),
         ),
       ),
       body: Column(
         children: [
-          _Header(onAdd: _addGoal, goalCount: _goals.length),
+          _Header(
+            onAdd: _addGoal,
+            goalCount: _goals.length,
+            activeCount: _activeGoals.length,
+            completedCount: _completedGoals.length,
+          ),
           _tabBar(theme, isDark),
           Expanded(
             child: TabBarView(
@@ -721,87 +980,121 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
     ];
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: theme.cardColor, // CHANGED
-        borderRadius: BorderRadius.circular(16),
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: primaryGreen.withValues(alpha: isDark ? 0.2 : 0.1),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
             blurRadius: 10,
             offset: const Offset(0, 4),
-          ), // CHANGED
+          ),
         ],
       ),
-      child: AnimatedBuilder(
-        animation: _tabController.animation!,
-        builder: (context, _) {
-          final animValue = _tabController.animation!.value;
-          return Row(
-            children: List.generate(3, (i) {
-              final selection = (1 - (animValue - i).abs()).clamp(0.0, 1.0);
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    _tabController.animateTo(i);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Color.lerp(
-                        Colors.transparent,
-                        primaryGreen,
-                        selection,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Center(
-                      child: Text(
-                        '${labels[i]} (${counts[i]})',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          color: Color.lerp(
-                            isDark
-                                ? Colors.white54
-                                : Colors.grey.shade500, // CHANGED
-                            Colors.white,
-                            selection,
-                          ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth / 3;
+          return AnimatedBuilder(
+            animation: _tabController.animation!,
+            builder: (context, _) {
+              final v = _tabController.animation!.value;
+              return SizedBox(
+                height: 44,
+                child: Stack(
+                  children: [
+                    Positioned(
+                      left: v * w,
+                      top: 0,
+                      bottom: 0,
+                      width: w,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: _brandGradient,
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: primaryGreen.withValues(alpha: 0.3),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
+                    Row(
+                      children: List.generate(3, (i) {
+                        final selection = (1 - (v - i).abs()).clamp(0.0, 1.0);
+                        final fg = Color.lerp(
+                          isDark ? Colors.white60 : Colors.grey.shade600,
+                          Colors.white,
+                          selection,
+                        );
+                        return Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              _tabController.animateTo(i);
+                            },
+                            child: Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    labels[i],
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: fg,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Color.lerp(
+                                        primaryGreen.withValues(alpha: 0.12),
+                                        Colors.white.withValues(alpha: 0.25),
+                                        selection,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '${counts[i]}',
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color.lerp(
+                                          primaryGreen,
+                                          Colors.white,
+                                          selection,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
                 ),
               );
-            }),
+            },
           );
         },
       ),
-    );
-  }
-
-  Widget _card({
-    required Widget child,
-    required ThemeData theme,
-    required bool isDark,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardColor, // CHANGED
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ), // CHANGED
-        ],
-      ),
-      child: child,
     );
   }
 }
@@ -809,60 +1102,114 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
 class _Header extends StatelessWidget {
   final VoidCallback onAdd;
   final int goalCount;
+  final int activeCount;
+  final int completedCount;
 
-  const _Header({required this.onAdd, required this.goalCount});
+  const _Header({
+    required this.onAdd,
+    required this.goalCount,
+    required this.activeCount,
+    required this.completedCount,
+  });
 
   @override
   Widget build(BuildContext context) {
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
+    final subtitle = goalCount == 0
+        ? 'Track your Surah recitation goals'
+        : '$activeCount active  ·  $completedCount completed';
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(15, 20, 15, 26),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Surah Goals',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  goalCount == 0
-                      ? 'Track your Surah recitation goals'
-                      : '$goalCount ${goalCount == 1 ? 'goal' : 'goals'} tracked',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          IconAction(
-            label: 'Add a new surah goal',
-            onTap: () {
-              HapticFeedback.selectionClick();
-              onAdd();
-            },
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white30),
-              ),
-              child: const Icon(Icons.add, color: Colors.white, size: 22),
-            ),
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Your Goals',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            subtitle,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconAction(
+                    label: 'Add a new surah goal',
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onAdd();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white30),
+                      ),
+                      child: const Icon(
+                        Icons.add_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -885,6 +1232,8 @@ class _AddSurahGoalDialogState extends State<_AddSurahGoalDialog> {
     114,
     (i) => {"number": i + 1, "name": quran.getSurahName(i + 1)},
   );
+
+  static const List<int> _presets = [1, 3, 7, 10, 33];
 
   // FIXED (Battery/CPU #7): neither controller was ever disposed — every
   // time this dialog opened and closed, two TextEditingControllers (and
@@ -992,6 +1341,45 @@ class _AddSurahGoalDialogState extends State<_AddSurahGoalDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final fieldFill = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : const Color(0xFFF4F6F8);
+    final textColor = theme.textTheme.bodyLarge?.color;
+    final muted = theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.55);
+
+    Widget label(String t) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 13,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [primaryGreen, secondaryGreen],
+              ),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            t,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              color: textColor,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final selectedName = _selectedSurah == null
+        ? null
+        : _surahs.firstWhere((s) => s["number"] == _selectedSurah)["name"]
+              as String;
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -999,25 +1387,512 @@ class _AddSurahGoalDialogState extends State<_AddSurahGoalDialog> {
       child: Container(
         constraints: const BoxConstraints(maxWidth: 420),
         decoration: BoxDecoration(
-          color: theme.cardColor, // CHANGED
+          color: theme.cardColor,
           borderRadius: BorderRadius.circular(28),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.15),
               blurRadius: 30,
               offset: const Offset(0, 12),
-            ), // CHANGED
+            ),
+          ],
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // ── Header ──
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 20, 12, 16),
+                decoration: const BoxDecoration(
+                  gradient: _brandGradient,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.flag_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        "New Surah Goal",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.close,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // ── Surah ──
+                    label('Surah'),
+                    TapScale(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _pickSurah();
+                      },
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: fieldFill,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: _selectedSurah != null
+                                ? primaryGreen.withValues(alpha: 0.4)
+                                : Colors.transparent,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                gradient: _selectedSurah != null
+                                    ? _brandGradient
+                                    : null,
+                                color: _selectedSurah == null
+                                    ? primaryGreen.withValues(alpha: 0.12)
+                                    : null,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: _selectedSurah == null
+                                  ? const Icon(
+                                      Icons.menu_book_rounded,
+                                      color: primaryGreen,
+                                      size: 19,
+                                    )
+                                  : Text(
+                                      '$_selectedSurah',
+                                      textDirection: TextDirection.ltr,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                selectedName ?? "Select Surah",
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: _selectedSurah == null
+                                      ? muted
+                                      : textColor,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: isDark
+                                  ? Colors.white24
+                                  : Colors.grey.shade400,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // ── Target ──
+                    label('Target count'),
+                    TextField(
+                      controller: _targetController,
+                      keyboardType: TextInputType.number,
+                      // keyboardType only hints which soft keyboard to show;
+                      // digitsOnly is the actual guard against pastes.
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(3),
+                      ],
+                      onChanged: (_) => setState(() {}),
+                      cursorColor: primaryGreen,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: textColor,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: "e.g. 3",
+                        hintStyle: TextStyle(
+                          color: theme.textTheme.bodyMedium?.color?.withValues(
+                            alpha: 0.35,
+                          ),
+                        ),
+                        errorText:
+                            _targetController.text.isNotEmpty && !_canSubmit
+                            ? 'Enter a number of 1 or more'
+                            : null,
+                        filled: true,
+                        fillColor: fieldFill,
+                        prefixIcon: const Icon(
+                          Icons.repeat_rounded,
+                          color: primaryGreen,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(
+                            color: primaryGreen.withValues(alpha: 0.5),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final p in _presets)
+                          GestureDetector(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _targetController.text = '$p');
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: _parsedTarget == p
+                                    ? _brandGradient
+                                    : null,
+                                color: _parsedTarget == p
+                                    ? null
+                                    : primaryGreen.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Text(
+                                '$p×',
+                                textDirection: TextDirection.ltr,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: _parsedTarget == p
+                                      ? Colors.white
+                                      : primaryGreen,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // ── Deadline ──
+                    label('Deadline (optional)'),
+                    TapScale(
+                      onTap: _pickDeadline,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: fieldFill,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: _deadline != null
+                                ? primaryGreen.withValues(alpha: 0.4)
+                                : Colors.transparent,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: primaryGreen.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.calendar_today_rounded,
+                                color: primaryGreen,
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                _deadline == null
+                                    ? "No deadline"
+                                    : DateFormat(
+                                        'EEE, MMM d, y',
+                                      ).format(_deadline!),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: _deadline == null ? muted : textColor,
+                                ),
+                              ),
+                            ),
+                            if (_deadline == null)
+                              const Text(
+                                "Pick date",
+                                style: TextStyle(
+                                  color: primaryGreen,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              )
+                            else
+                              GestureDetector(
+                                onTap: () => setState(() {
+                                  _deadline = null;
+                                  _labelController.text = _buildLabel();
+                                }),
+                                child: Container(
+                                  padding: const EdgeInsets.all(5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.redAccent.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.close_rounded,
+                                    size: 15,
+                                    color: Colors.redAccent,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    if (_selectedSurah != null &&
+                        _labelController.text.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: primaryGreen.withValues(
+                            alpha: isDark ? 0.15 : 0.08,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.label_rounded,
+                              size: 16,
+                              color: primaryGreen,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _labelController.text,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              // ── Buttons ──
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(
+                            color: isDark
+                                ? Colors.white24
+                                : Colors.grey.shade300,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Text(
+                          "Cancel",
+                          style: TextStyle(
+                            color: theme.textTheme.bodyMedium?.color
+                                ?.withValues(alpha: 0.7),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 200),
+                        opacity: _canSubmit ? 1 : 0.5,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: _canSubmit ? _brandGradient : null,
+                            color: _canSubmit
+                                ? null
+                                : (isDark
+                                      ? Colors.white12
+                                      : Colors.grey.shade300),
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: _canSubmit
+                                ? [
+                                    BoxShadow(
+                                      color: primaryGreen.withValues(
+                                        alpha: 0.3,
+                                      ),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 5),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: _canSubmit ? _submit : null,
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 14),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.check_rounded,
+                                      color: Colors.white,
+                                      size: 19,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      "Add Goal",
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SurahSearchDialog extends StatefulWidget {
+  final List<Map<String, dynamic>> surahs;
+
+  const _SurahSearchDialog({required this.surahs});
+
+  @override
+  State<_SurahSearchDialog> createState() => _SurahSearchDialogState();
+}
+
+class _SurahSearchDialogState extends State<_SurahSearchDialog> {
+  String _query = "";
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final q = _query.trim().toLowerCase();
+
+    final filtered = widget.surahs
+        .where(
+          (s) =>
+              (s["name"] as String).toLowerCase().contains(q) ||
+              '${s["number"]}'.contains(q),
+        )
+        .toList();
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 60),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 420),
+        decoration: BoxDecoration(
+          color: theme.cardColor,
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.15),
+              blurRadius: 30,
+              offset: const Offset(0, 12),
+            ),
           ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // ── Gradient header ──
             Container(
-              padding: const EdgeInsets.fromLTRB(20, 20, 12, 16),
+              padding: const EdgeInsets.fromLTRB(20, 18, 12, 16),
               decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [primaryGreen, secondaryGreen],
-                ),
+                gradient: _brandGradient,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
               child: Row(
@@ -1029,7 +1904,7 @@ class _AddSurahGoalDialogState extends State<_AddSurahGoalDialog> {
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
-                      Icons.flag_rounded,
+                      Icons.menu_book_rounded,
                       color: Colors.white,
                       size: 20,
                     ),
@@ -1037,7 +1912,7 @@ class _AddSurahGoalDialogState extends State<_AddSurahGoalDialog> {
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Text(
-                      "New Surah Goal",
+                      "Select Surah",
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 18,
@@ -1063,344 +1938,34 @@ class _AddSurahGoalDialogState extends State<_AddSurahGoalDialog> {
                 ],
               ),
             ),
+
+            // ── Search ──
             Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TapScale(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      _pickSurah();
-                    },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.06)
-                            : const Color(0xFFF4F6F8), // CHANGED
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: _selectedSurah != null
-                              ? primaryGreen.withValues(alpha: 0.3)
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.menu_book_rounded,
-                            color: primaryGreen,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _selectedSurah == null
-                                  ? "Select Surah"
-                                  : _surahs.firstWhere(
-                                      (s) => s["number"] == _selectedSurah,
-                                    )["name"],
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: _selectedSurah == null
-                                    ? (isDark
-                                          ? Colors.white38
-                                          : Colors.grey.shade500) // CHANGED
-                                    : theme
-                                          .textTheme
-                                          .bodyLarge
-                                          ?.color, // CHANGED
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: isDark
-                                ? Colors.white24
-                                : Colors.grey.shade400,
-                          ), // CHANGED
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _targetController,
-                    keyboardType: TextInputType.number,
-                    // FIXED (bug #12): keyboardType only hints which soft
-                    // keyboard to show — it doesn't block a paste or a
-                    // hardware keyboard from inserting non-digit text.
-                    // digitsOnly is the actual guard; the length limit
-                    // keeps someone from typing an unreasonable number of
-                    // repetitions (999 is already far beyond realistic use).
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(3),
-                    ],
-                    onChanged: (_) => setState(() {}),
-                    style: TextStyle(
-                      color: theme.textTheme.bodyLarge?.color,
-                    ), // ADD
-                    decoration: InputDecoration(
-                      labelText: "Target count",
-                      hintText: "e.g. 3",
-                      // FIXED (bug #12): surfaces *why* the button is
-                      // disabled instead of a target of 0 just silently
-                      // not submitting with no explanation.
-                      errorText:
-                          _targetController.text.isNotEmpty && !_canSubmit
-                          ? 'Enter a number of 1 or more'
-                          : null,
-                      filled: true,
-                      fillColor: isDark
-                          ? Colors.white.withValues(alpha: 0.06)
-                          : const Color(0xFFF4F6F8), // CHANGED
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      prefixIcon: const Icon(Icons.repeat_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TapScale(
-                    onTap: _pickDeadline,
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.06)
-                            : const Color(0xFFF4F6F8), // CHANGED
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_today_rounded,
-                            color: isDark
-                                ? Colors.white60
-                                : Colors.grey.shade600,
-                            size: 18,
-                          ), // CHANGED
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _deadline == null
-                                  ? "No deadline (optional)"
-                                  : "${_deadline!.year}-${_deadline!.month.toString().padLeft(2, '0')}-${_deadline!.day.toString().padLeft(2, '0')}",
-                              style: TextStyle(
-                                color: _deadline == null
-                                    ? (isDark
-                                          ? Colors.white38
-                                          : Colors.grey.shade500) // CHANGED
-                                    : theme
-                                          .textTheme
-                                          .bodyLarge
-                                          ?.color, // CHANGED
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            "Pick date",
-                            style: TextStyle(
-                              color: primaryGreen,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_selectedSurah != null) ...[
-                    const SizedBox(height: 14),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _labelController.text,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: theme.textTheme.bodyMedium?.color?.withValues(
-                            alpha: 0.5,
-                          ),
-                          fontStyle: FontStyle.italic,
-                        ), // CHANGED
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: BorderSide(
-                          color: isDark ? Colors.white24 : Colors.grey.shade300,
-                        ), // CHANGED
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: Text(
-                        "Cancel",
-                        style: TextStyle(
-                          color: theme.textTheme.bodyMedium?.color?.withValues(
-                            alpha: 0.7,
-                          ),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ), // CHANGED
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 200),
-                      opacity: _canSubmit ? 1 : 0.5,
-                      child: ElevatedButton(
-                        onPressed: _canSubmit ? _submit : null,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryGreen,
-                          disabledBackgroundColor: isDark
-                              ? Colors.white12
-                              : Colors.grey.shade300, // CHANGED
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          elevation: 0,
-                        ),
-                        child: const Text(
-                          "Add Goal",
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SurahSearchDialog extends StatefulWidget {
-  final List<Map<String, dynamic>> surahs;
-
-  const _SurahSearchDialog({required this.surahs});
-
-  @override
-  State<_SurahSearchDialog> createState() => _SurahSearchDialogState();
-}
-
-class _SurahSearchDialogState extends State<_SurahSearchDialog> {
-  String _query = "";
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    final filtered = widget.surahs
-        .where((s) => s["name"].toLowerCase().contains(_query.toLowerCase()))
-        .toList();
-
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 60),
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        decoration: BoxDecoration(
-          color: theme.cardColor,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.15),
-              blurRadius: 30,
-              offset: const Offset(0, 12),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      "Select Surah",
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: theme.textTheme.bodyLarge?.color,
-                      ),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.grey.shade100,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.close,
-                        size: 18,
-                        color: theme.textTheme.bodyMedium?.color?.withValues(
-                          alpha: 0.6,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Container(
                 decoration: BoxDecoration(
                   color: isDark
                       ? Colors.white.withValues(alpha: 0.06)
                       : const Color(0xFFF4F6F8),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: TextField(
                   autofocus: true,
-                  style: TextStyle(color: theme.textTheme.bodyLarge?.color),
+                  cursorColor: primaryGreen,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: theme.textTheme.bodyLarge?.color,
+                  ),
                   decoration: InputDecoration(
-                    hintText: "Search Surah...",
+                    hintText: "Search by name or number",
                     hintStyle: TextStyle(
                       color: theme.textTheme.bodyMedium?.color?.withValues(
                         alpha: 0.4,
                       ),
                     ),
-                    prefixIcon: Icon(
-                      Icons.search,
-                      color: theme.textTheme.bodyMedium?.color?.withValues(
-                        alpha: 0.4,
-                      ),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      color: primaryGreen,
                     ),
                     border: InputBorder.none,
                     contentPadding: const EdgeInsets.symmetric(vertical: 14),
@@ -1409,12 +1974,10 @@ class _SurahSearchDialogState extends State<_SurahSearchDialog> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
 
-            // FIXED: was a SizedBox with a fixed height taken from the full
-            // screen height, which ignores the keyboard, so the list
-            // overflowed the dialog's shrunken background. Flexible +
-            // maxHeight lets the list use whatever space is actually left.
+            // Flexible + maxHeight lets the list use whatever space is
+            // actually left when the keyboard is open.
             Flexible(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
@@ -1424,74 +1987,105 @@ class _SurahSearchDialogState extends State<_SurahSearchDialog> {
                     ? Padding(
                         padding: const EdgeInsets.symmetric(vertical: 32),
                         child: Center(
-                          child: Text(
-                            "No results found",
-                            style: TextStyle(
-                              color: theme.textTheme.bodyMedium?.color
-                                  ?.withValues(alpha: 0.5),
-                            ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.search_off_rounded,
+                                size: 36,
+                                color: primaryGreen.withValues(alpha: 0.4),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                "No results found",
+                                style: TextStyle(
+                                  color: theme.textTheme.bodyMedium?.color
+                                      ?.withValues(alpha: 0.5),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       )
-                    : ListView.separated(
+                    : ListView.builder(
                         shrinkWrap: true,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
+                          horizontal: 10,
+                          vertical: 6,
                         ),
                         itemCount: filtered.length,
-                        separatorBuilder: (_, _) => Divider(
-                          height: 1,
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.08)
-                              : Colors.grey.shade100,
-                        ),
                         itemBuilder: (context, index) {
                           final surah = filtered[index];
-                          return ListTile(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            leading: Container(
-                              width: 36,
-                              height: 36,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: primaryGreen.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                "${surah['number']}",
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: primaryGreen,
-                                  fontSize: 12,
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  Navigator.pop(context, surah);
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 38,
+                                        height: 38,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: primaryGreen.withValues(
+                                            alpha: isDark ? 0.18 : 0.10,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          "${surah['number']}",
+                                          textDirection: TextDirection.ltr,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: primaryGreen,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          surah['name'],
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14.5,
+                                            color: theme
+                                                .textTheme
+                                                .bodyLarge
+                                                ?.color,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.grey.shade400,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                            title: Text(
-                              surah['name'],
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: theme.textTheme.bodyLarge?.color,
-                              ),
-                            ),
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: isDark
-                                  ? Colors.white24
-                                  : Colors.grey.shade400,
-                            ),
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              Navigator.pop(context, surah);
-                            },
                           );
                         },
                       ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
           ],
         ),
       ),

@@ -56,6 +56,81 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   static const Color primaryGreen = Color(0xFF1FA45B);
   static const Color secondaryGreen = Color(0xFF4FC3A1);
 
+  static const LinearGradient _brandGradient = LinearGradient(
+    colors: [primaryGreen, secondaryGreen],
+  );
+
+  PreferredSizeWidget _appBar() {
+    return AppBar(
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: true,
+      backgroundColor: Colors.transparent,
+      foregroundColor: Colors.white,
+      iconTheme: const IconThemeData(color: Colors.white),
+      systemOverlayStyle: SystemUiOverlayStyle.light,
+      // same horizontal gradient as the header, so they blend
+      flexibleSpace: Container(
+        decoration: const BoxDecoration(gradient: _brandGradient),
+      ),
+      title: const Text(
+        'Qibla Direction',
+        style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+      ),
+    );
+  }
+
+  /// Ringed icon illustration used by the loading and error views.
+  Widget _ringIcon(IconData icon, {Color color = primaryGreen}) {
+    return SizedBox(
+      width: 130,
+      height: 130,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: 130,
+            height: 130,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color.withValues(alpha: 0.06),
+            ),
+          ),
+          Container(
+            width: 94,
+            height: 94,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color.withValues(alpha: 0.10),
+            ),
+          ),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: color == primaryGreen
+                  ? _brandGradient
+                  : LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [color, color.withValues(alpha: 0.7)],
+                    ),
+              boxShadow: [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.35),
+                  blurRadius: 16,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Icon(icon, color: Colors.white, size: 30),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -360,39 +435,32 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
 
   Widget _loadingView(ThemeData theme) {
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor, // CHANGED
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: _appBar(),
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [primaryGreen, secondaryGreen],
-                ),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: primaryGreen.withValues(alpha: 0.25),
-                    blurRadius: 20,
-                    spreadRadius: 4,
-                  ),
-                ],
+            _ringIcon(Icons.explore_rounded),
+            const SizedBox(height: 22),
+            const SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(
+                color: primaryGreen,
+                strokeWidth: 3,
               ),
-              child: const Icon(Icons.explore, color: Colors.white, size: 32),
             ),
-            const SizedBox(height: 20),
-            const CircularProgressIndicator(color: primaryGreen),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
               'Finding the Qibla…',
               style: TextStyle(
+                fontWeight: FontWeight.w600,
                 color: theme.textTheme.bodyMedium?.color?.withValues(
-                  alpha: 0.5,
+                  alpha: 0.6,
                 ),
-                fontSize: 13,
-              ), // CHANGED
+                fontSize: 13.5,
+              ),
             ),
           ],
         ),
@@ -404,19 +472,21 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     required IconData icon,
     required String title,
     required String message,
-    // FIXED (Battery/CPU #1, item 4): nullable so a permanent condition
-    // (no compass hardware) can reuse this view without a "Try Again"
-    // button that would have nothing useful to retry.
+    // nullable so a permanent condition (no compass hardware) can reuse
+    // this view without a "Try Again" button that has nothing to retry.
     VoidCallback? onRetry,
     String retryText = 'Try Again',
+    VoidCallback? onSecondary,
+    String? secondaryText,
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor, // CHANGED
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: _appBar(),
       body: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),
@@ -430,37 +500,41 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
               ),
             ),
             child: Container(
-              padding: const EdgeInsets.all(28),
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
               decoration: BoxDecoration(
-                color: theme.cardColor, // CHANGED
-                borderRadius: BorderRadius.circular(22),
+                color: theme.cardColor,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(
+                  color: Colors.orange.withValues(alpha: isDark ? 0.25 : 0.18),
+                ),
                 boxShadow: [
+                  BoxShadow(
+                    color: Colors.orange.withValues(
+                      alpha: isDark ? 0.10 : 0.08,
+                    ),
+                    blurRadius: 24,
+                    spreadRadius: 1,
+                  ),
                   BoxShadow(
                     color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
                     blurRadius: 20,
                     offset: const Offset(0, 8),
-                  ), // CHANGED
+                  ),
                 ],
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.withValues(alpha: 0.08),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(icon, size: 48, color: Colors.orange),
-                  ),
+                  _ringIcon(icon, color: Colors.orange),
                   const SizedBox(height: 18),
                   Text(
                     title,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                       color: theme.textTheme.bodyLarge?.color,
-                    ), // CHANGED
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Text(
@@ -468,30 +542,82 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: theme.textTheme.bodyMedium?.color?.withValues(
-                        alpha: 0.7,
+                        alpha: 0.65,
                       ),
-                      height: 1.4,
-                    ), // CHANGED
+                      height: 1.45,
+                    ),
                   ),
-                  const SizedBox(height: 24),
-                  if (onRetry != null)
+                  if (onRetry != null) ...[
+                    const SizedBox(height: 24),
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: onRetry,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryGreen,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: _brandGradient,
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: primaryGreen.withValues(alpha: 0.3),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: onRetry,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(
+                                    Icons.refresh_rounded,
+                                    color: Colors.white,
+                                    size: 19,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    retryText,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (onSecondary != null && secondaryText != null) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: onSecondary,
+                        icon: const Icon(Icons.settings_rounded, size: 18),
+                        label: Text(
+                          secondaryText,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: primaryGreen,
+                          side: BorderSide(
+                            color: primaryGreen.withValues(alpha: 0.5),
+                          ),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        child: Text(
-                          retryText,
-                          style: const TextStyle(color: Colors.white),
-                        ),
                       ),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -511,23 +637,29 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     }
 
     if (_errorMessage != null) {
-      final gpsDisabled = _errorMessage!.toLowerCase().contains('gps');
+      final msg = _errorMessage!.toLowerCase();
+      final gpsDisabled = msg.contains('gps');
+      final permanent = msg.contains('permanently');
 
       return _errorView(
-        icon: gpsDisabled ? Icons.gps_off : Icons.location_disabled,
+        icon: gpsDisabled
+            ? Icons.gps_off_rounded
+            : Icons.location_disabled_rounded,
         title: gpsDisabled
             ? "GPS is turned off"
             : "Location permission required",
         message: _errorMessage!,
         onRetry: _loadLocation,
         retryText: "Try Again",
+        onSecondary: gpsDisabled
+            ? Geolocator.openLocationSettings
+            : (permanent ? Geolocator.openAppSettings : null),
+        secondaryText: gpsDisabled
+            ? 'Open location settings'
+            : (permanent ? 'Open app settings' : null),
       );
     }
 
-    // FIXED (Battery/CPU #1, item 4): shown once flutter_compass has told
-    // us (via a null events stream, or a null heading on a delivered
-    // event — see _startCompass) that this device has no compass sensor,
-    // instead of leaving the needle silently frozen with no explanation.
     if (_noCompassAvailable) {
       return _errorView(
         icon: Icons.explore_off_rounded,
@@ -540,64 +672,59 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     }
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor, // CHANGED
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        centerTitle: true,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [primaryGreen, secondaryGreen],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: const Text(
-          'Qibla Direction',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-      ),
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: _appBar(),
       body: Column(
         children: [
           _header(),
           if (_showCalibrationHint) _calibrationHint(isDark),
           Expanded(
-            child: Center(
-              // FIXED (Battery/CPU #1, item 1): angle/difference/isAligned
-              // used to be computed once per *whole-screen* build (i.e.
-              // once per setState in the old compass listener). Scoping
-              // them to a ValueListenableBuilder here means only this
-              // subtree — not the AppBar, header, or calibration banner
-              // above — rebuilds on every compass reading.
-              child: ValueListenableBuilder<double>(
-                valueListenable: _headingNotifier,
-                builder: (context, heading, _) {
-                  final difference = ((_qiblaDirection! - heading + 360) % 360)
-                      .round();
-                  final isAligned = difference < 5 || difference > 355;
+            child: SafeArea(
+              top: false,
+              child: LayoutBuilder(
+                builder: (context, c) => SizedBox(
+                  width: c.maxWidth,
+                  height: c.maxHeight,
+                  child: Center(
+                    // Scales the whole compass block down on short screens,
+                    // never up, so it can't exceed the available height.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _headingNotifier,
+                        builder: (context, heading, _) {
+                          final difference =
+                              ((_qiblaDirection! - heading + 360) % 360)
+                                  .round();
+                          final isAligned = difference < 5 || difference > 355;
 
-                  if (isAligned && !_wasAligned) {
-                    HapticFeedback.mediumImpact();
-                  }
-                  _wasAligned = isAligned;
+                          if (isAligned && !_wasAligned) {
+                            HapticFeedback.mediumImpact();
+                          }
+                          _wasAligned = isAligned;
 
-                  return Semantics(
-                    liveRegion:
-                        true, // announces changes without needing re-focus
-                    label: isAligned
-                        ? 'Facing the Qibla'
-                        : '$difference degrees off — turn ${difference > 180 ? "left" : "right"} to align',
-                    child: _compass(
-                      _needleTurns,
-                      difference,
-                      isAligned,
-                      theme,
-                      isDark,
+                          return Semantics(
+                            liveRegion: true,
+                            label: isAligned
+                                ? 'Facing the Qibla'
+                                : '$difference degrees off — turn ${difference > 180 ? "left" : "right"} to align',
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: _compass(
+                                _needleTurns,
+                                heading,
+                                difference,
+                                isAligned,
+                                theme,
+                                isDark,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
             ),
           ),
@@ -608,54 +735,115 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
 
   /// 🌿 Header — unchanged, brand gradient regardless of theme
   Widget _header() {
+    final bearing = _qiblaDirection?.round();
+    final subtitle = bearing == null
+        ? 'Align your phone to face the Kaaba'
+        : 'Qibla is $bearing° from North';
+
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(15, 20, 15, 26),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Find the Qibla',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 6),
-                Text(
-                  'Align your phone to face the Kaaba',
-                  style: TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
-          ),
-          IconAction(
-            label: 'Refresh location',
-            onTap: _refreshLocation,
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white30),
-              ),
-              child: const Icon(
-                Icons.my_location_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Find the Qibla',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.explore_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconAction(
+                    label: 'Refresh location',
+                    onTap: _refreshLocation,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white30),
+                      ),
+                      child: const Icon(
+                        Icons.my_location_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -665,41 +853,58 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 300),
-      builder: (context, t, child) => Opacity(opacity: t, child: child),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 8),
+          child: child,
+        ),
+      ),
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
         decoration: BoxDecoration(
-          color: Colors.amber.withValues(
-            alpha: isDark ? 0.18 : 0.12,
-          ), // CHANGED
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+          color: Colors.amber.withValues(alpha: isDark ? 0.16 : 0.12),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.amber.withValues(alpha: 0.35)),
         ),
         child: Row(
           children: [
-            const Icon(Icons.info_outline, color: Colors.amber, size: 18),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.all_inclusive_rounded, // reads as a figure-8
+                color: Colors.amber.shade700,
+                size: 18,
+              ),
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'If the reading seems off, move your phone in a figure-8 to calibrate the compass.',
                 style: TextStyle(
                   fontSize: 12,
+                  height: 1.35,
                   color: isDark
                       ? Colors.white.withValues(alpha: 0.85)
                       : Colors.black87,
-                ), // CHANGED
+                ),
               ),
             ),
             IconAction(
               label: 'Dismiss calibration tip',
               onTap: _dismissCalibrationHint,
               child: Padding(
-                padding: const EdgeInsets.all(4),
+                padding: const EdgeInsets.all(8),
                 child: Icon(
-                  Icons.close,
-                  size: 16,
-                  color: isDark ? Colors.white38 : Colors.black45,
+                  Icons.close_rounded,
+                  size: 18,
+                  color: isDark ? Colors.white54 : Colors.black45,
                 ),
               ),
             ),
@@ -710,255 +915,382 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   }
 
   /// 🧭 Compass Widget
+  /// 🧭 Compass Widget
   Widget _compass(
     double needleTurns,
+    double heading,
     int difference,
     bool aligned,
     ThemeData theme,
     bool isDark,
   ) {
+    final textColor = theme.textTheme.bodyLarge?.color;
+    final muted = theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.55);
+    final accent = aligned ? primaryGreen : (textColor ?? Colors.black87);
+
+    Widget letter(String t, {Color? color}) => Text(
+      t,
+      style: TextStyle(
+        fontWeight: FontWeight.w800,
+        fontSize: 15,
+        color: color ?? textColor,
+      ),
+    );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Stack(
-          alignment: Alignment.center,
-          children: [
-            /// 1. Outer glow — pulses when aligned
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 400),
-              width: aligned ? 320 : 300,
-              height: aligned ? 320 : 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: aligned
-                        ? Colors.green.withValues(alpha: 0.25)
-                        : Colors.black.withValues(
-                            alpha: isDark ? 0.15 : 0.05,
-                          ), // CHANGED
-                    blurRadius: aligned ? 40 : 30,
-                    spreadRadius: aligned ? 8 : 5,
-                  ),
-                ],
-              ),
-            ),
-
-            /// 2. Main compass plate
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                color: theme.cardColor, // CHANGED: was Colors.white
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: aligned
-                      ? Colors.green.shade400
-                      : (isDark
-                            ? Colors.white24
-                            : Colors.grey.shade200), // CHANGED
-                  width: aligned ? 2.5 : 2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ), // CHANGED
-                ],
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  /// 3. Static degree markers
-                  ...List.generate(36, (index) {
-                    final isMajor = index % 9 == 0;
-                    return Transform.rotate(
-                      angle: (index * 10) * pi / 180,
-                      child: VerticalDivider(
-                        color: isMajor
-                            ? (aligned
-                                  ? Colors.green.shade400
-                                  : Colors.green.shade300)
-                            : (isDark
-                                  ? Colors.white24
-                                  : Colors.grey.shade300), // CHANGED
-                        thickness: isMajor ? 3 : 1,
-                        indent: 0,
-                        endIndent: 260,
-                      ),
-                    );
-                  }),
-
-                  /// 4. Cardinal directions
-                  const Positioned(
-                    top: 15,
-                    child: Text(
-                      'N',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.red,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 15,
-                    child: Text(
-                      'S',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: theme.textTheme.bodyLarge?.color,
-                      ),
-                    ), // CHANGED
-                  ),
-                  Positioned(
-                    right: 15,
-                    child: Text(
-                      'E',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: theme.textTheme.bodyLarge?.color,
-                      ),
-                    ), // CHANGED
-                  ),
-                  Positioned(
-                    left: 15,
-                    child: Text(
-                      'W',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: theme.textTheme.bodyLarge?.color,
-                      ),
-                    ), // CHANGED
-                  ),
-                ],
-              ),
-            ),
-
-            /// 5. Rotating needle layer
-            // FIXED (Battery/CPU #1, item 1 + 3): RepaintBoundary isolates
-            // this continuously-rotating layer into its own compositing
-            // layer, so its frequent repaints don't force the static plate
-            // and tick marks above to repaint alongside it. `needleTurns`
-            // is the pre-unwrapped value from _unwrapTurns (see
-            // _startCompass), so this never spins the long way around when
-            // the raw heading crosses 0°/360°.
-            RepaintBoundary(
-              child: AnimatedRotation(
-                turns: needleTurns,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOutCubic,
-                child: SizedBox(
-                  width: 240,
-                  height: 240,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Positioned(
-                        top: 0,
-                        child: Column(
-                          children: [
-                            AnimatedScale(
-                              duration: const Duration(milliseconds: 300),
-                              scale: aligned ? 1.15 : 1.0,
-                              child: Icon(
-                                Icons.mosque,
-                                size: 34,
-                                color: aligned
-                                    ? Colors.green
-                                    : theme
-                                          .textTheme
-                                          .bodyLarge
-                                          ?.color, // CHANGED
+        SizedBox(
+          width: 330,
+          height: 340,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              /// 1. Outer glow, stronger when aligned
+              Positioned(
+                top: 30,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 400),
+                  width: 300,
+                  height: 300,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: aligned
+                            ? primaryGreen.withValues(alpha: 0.35)
+                            : Colors.black.withValues(
+                                alpha: isDark ? 0.15 : 0.06,
                               ),
-                            ),
-                            Container(
-                              width: 4,
-                              height: 100,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    aligned
-                                        ? Colors.green
-                                        : (theme.textTheme.bodyLarge?.color ??
-                                              Colors.black87), // CHANGED
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        blurRadius: aligned ? 42 : 28,
+                        spreadRadius: aligned ? 8 : 4,
                       ),
                     ],
                   ),
                 ),
               ),
-            ),
 
-            /// 6. Center hub
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: theme.cardColor, // CHANGED: was Colors.white
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: aligned
-                      ? Colors.green.shade300
-                      : (isDark
-                            ? Colors.white24
-                            : Colors.grey.shade300), // CHANGED
-                  width: 2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.08),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ), // CHANGED
-                ],
-              ),
-              child: Center(
+              /// 2. Dial plate
+              Positioned(
+                top: 40,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 300),
-                  width: aligned ? 10 : 8,
-                  height: aligned ? 10 : 8,
+                  width: 280,
+                  height: 280,
                   decoration: BoxDecoration(
-                    color: aligned
-                        ? Colors.green
-                        : (theme.textTheme.bodyLarge?.color ??
-                              Colors.black), // CHANGED
                     shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        Color.alphaBlend(
+                          primaryGreen.withValues(alpha: isDark ? 0.10 : 0.06),
+                          theme.cardColor,
+                        ),
+                        theme.cardColor,
+                      ],
+                    ),
+                    border: Border.all(
+                      color: aligned
+                          ? primaryGreen
+                          : primaryGreen.withValues(alpha: isDark ? 0.3 : 0.22),
+                      width: aligned ? 3 : 2,
+                    ),
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      /// 3. Static tick ring (painted once)
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          size: const Size(280, 280),
+                          painter: _DialPainter(
+                            major: aligned
+                                ? primaryGreen
+                                : (textColor ?? Colors.black54),
+                            minor: isDark
+                                ? Colors.white24
+                                : Colors.grey.shade400,
+                            accent: primaryGreen,
+                          ),
+                        ),
+                      ),
+
+                      /// inner ring
+                      Container(
+                        width: 196,
+                        height: 196,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: primaryGreen.withValues(alpha: 0.12),
+                          ),
+                        ),
+                      ),
+
+                      /// 4. Cardinal letters
+                      Positioned(
+                        top: 30,
+                        child: letter('N', color: Colors.red),
+                      ),
+                      Positioned(bottom: 30, child: letter('S')),
+                      Positioned(right: 30, child: letter('E')),
+                      Positioned(left: 30, child: letter('W')),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ],
+
+              /// Fixed pointer: where the top of the phone points
+              Positioned(
+                top: 6,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  child: Icon(
+                    Icons.arrow_drop_down_rounded,
+                    size: 40,
+                    color: aligned ? primaryGreen : muted,
+                  ),
+                ),
+              ),
+
+              /// 5. Rotating needle layer, in its own repaint layer
+              Positioned(
+                top: 55,
+                child: RepaintBoundary(
+                  child: AnimatedRotation(
+                    turns: needleTurns,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                    child: SizedBox(
+                      width: 250,
+                      height: 250,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Positioned(
+                            top: 0,
+                            child: Column(
+                              children: [
+                                AnimatedScale(
+                                  duration: const Duration(milliseconds: 300),
+                                  scale: aligned ? 1.12 : 1.0,
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 300),
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: aligned ? _brandGradient : null,
+                                      color: aligned ? null : theme.cardColor,
+                                      border: Border.all(
+                                        color: aligned
+                                            ? Colors.white.withValues(
+                                                alpha: 0.6,
+                                              )
+                                            : primaryGreen.withValues(
+                                                alpha: 0.5,
+                                              ),
+                                        width: 1.5,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: primaryGreen.withValues(
+                                            alpha: aligned ? 0.45 : 0.15,
+                                          ),
+                                          blurRadius: aligned ? 14 : 8,
+                                          offset: const Offset(0, 3),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Icon(
+                                      Icons.mosque_rounded,
+                                      size: 26,
+                                      color: aligned
+                                          ? Colors.white
+                                          : primaryGreen,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 300),
+                                  width: 5,
+                                  height: 92,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(3),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [accent, Colors.transparent],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              /// 6. Center hub
+              Positioned(
+                top: 40 + 140 - 15,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: aligned ? _brandGradient : null,
+                    color: aligned ? null : theme.cardColor,
+                    border: Border.all(
+                      color: aligned
+                          ? Colors.white
+                          : primaryGreen.withValues(alpha: 0.4),
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.4 : 0.12,
+                        ),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 300),
+                      width: aligned ? 10 : 8,
+                      height: aligned ? 10 : 8,
+                      decoration: BoxDecoration(
+                        color: aligned ? Colors.white : primaryGreen,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
 
-        const SizedBox(height: 40),
+        const SizedBox(height: 8),
 
         /// 🎯 Digital readout card
         _buildStatusCard(difference, aligned, theme, isDark),
 
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
 
-        Text(
-          'Ensure phone is on a flat surface',
-          style: TextStyle(
-            color: theme.textTheme.bodyMedium?.color?.withValues(
-              alpha: 0.6,
-            ), // CHANGED
-            fontSize: 12,
-            letterSpacing: 0.5,
+        /// Bearing + heading tiles
+        SizedBox(
+          width: 300,
+          child: Row(
+            children: [
+              Expanded(
+                child: _infoTile(
+                  Icons.mosque_rounded,
+                  'Qibla',
+                  '${_qiblaDirection!.round()}°',
+                  theme,
+                  isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _infoTile(
+                  Icons.navigation_rounded,
+                  'Heading',
+                  '${((heading % 360) + 360) % 360 ~/ 1}°',
+                  theme,
+                  isDark,
+                ),
+              ),
+            ],
           ),
         ),
+
+        const SizedBox(height: 14),
+
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.phone_android_rounded, size: 14, color: muted),
+            const SizedBox(width: 6),
+            Text(
+              'Keep your phone flat for best accuracy',
+              style: TextStyle(color: muted, fontSize: 12, letterSpacing: 0.3),
+            ),
+          ],
+        ),
       ],
+    );
+  }
+
+  Widget _infoTile(
+    IconData icon,
+    String label,
+    String value,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: primaryGreen.withValues(alpha: isDark ? 0.2 : 0.12),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: primaryGreen.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 16, color: primaryGreen),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.textTheme.bodyMedium?.color?.withValues(
+                      alpha: 0.55,
+                    ),
+                  ),
+                ),
+                Text(
+                  value,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: theme.textTheme.bodyLarge?.color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -968,24 +1300,29 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     ThemeData theme,
     bool isDark,
   ) {
+    // shortest way round: right if the Qibla is clockwise of the phone
+    final turnLeft = difference > 180;
+    final off = turnLeft ? 360 - difference : difference;
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
       decoration: BoxDecoration(
-        gradient: aligned
-            ? const LinearGradient(colors: [primaryGreen, secondaryGreen])
-            : null,
-        color: aligned ? null : theme.cardColor, // CHANGED: was Colors.white
-        borderRadius: BorderRadius.circular(20),
+        gradient: aligned ? _brandGradient : null,
+        color: aligned ? null : theme.cardColor,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: aligned
+              ? Colors.transparent
+              : Colors.orange.withValues(alpha: 0.35),
+        ),
         boxShadow: [
           BoxShadow(
             color: aligned
-                ? Colors.green.withValues(alpha: 0.35)
-                : Colors.black.withValues(
-                    alpha: isDark ? 0.3 : 0.05,
-                  ), // CHANGED
-            blurRadius: 15,
-            offset: const Offset(0, 5),
+                ? primaryGreen.withValues(alpha: 0.4)
+                : Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -1000,19 +1337,43 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              aligned ? Icons.check_circle : Icons.explore_outlined,
+              aligned
+                  ? Icons.check_circle_rounded
+                  : (turnLeft
+                        ? Icons.turn_left_rounded
+                        : Icons.turn_right_rounded),
               color: aligned ? Colors.white : Colors.orange,
+              size: 26,
             ),
             const SizedBox(width: 12),
-            Text(
-              aligned ? 'Facing Qibla' : '$difference° Off Track',
-              style: TextStyle(
-                color: aligned
-                    ? Colors.white
-                    : theme.textTheme.bodyLarge?.color, // CHANGED
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  aligned
+                      ? 'Facing Qibla'
+                      : '$off° to the ${turnLeft ? "left" : "right"}',
+                  style: TextStyle(
+                    color: aligned
+                        ? Colors.white
+                        : theme.textTheme.bodyLarge?.color,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+                Text(
+                  aligned ? 'You are aligned' : 'Turn to align with the Kaaba',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: aligned
+                        ? Colors.white70
+                        : theme.textTheme.bodyMedium?.color?.withValues(
+                            alpha: 0.55,
+                          ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -1035,4 +1396,46 @@ double calculateQiblaDirection(double lat, double lon) {
 
   final bearing = atan2(y, x) * 180 / pi;
   return (bearing + 360) % 360;
+}
+
+class _DialPainter extends CustomPainter {
+  final Color major;
+  final Color minor;
+  final Color accent;
+
+  const _DialPainter({
+    required this.major,
+    required this.minor,
+    required this.accent,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.width / 2 - 10;
+
+    // a tick every 5°; heavier at 30°, heaviest at the 90° cardinals
+    for (int i = 0; i < 72; i++) {
+      final deg = i * 5;
+      final isCardinal = deg % 90 == 0;
+      final isMedium = deg % 30 == 0;
+
+      final len = isCardinal ? 16.0 : (isMedium ? 12.0 : 6.0);
+      final paint = Paint()
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = isCardinal ? 3 : (isMedium ? 2 : 1)
+        ..color = isCardinal
+            ? major
+            : (isMedium ? major.withValues(alpha: 0.55) : minor);
+
+      final a = (deg - 90) * pi / 180;
+      final p1 = Offset(c.dx + (r - len) * cos(a), c.dy + (r - len) * sin(a));
+      final p2 = Offset(c.dx + r * cos(a), c.dy + r * sin(a));
+      canvas.drawLine(p1, p2, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DialPainter old) =>
+      old.major != major || old.minor != minor || old.accent != accent;
 }

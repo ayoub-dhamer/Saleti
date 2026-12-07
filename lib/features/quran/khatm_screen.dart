@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:saleti/widgets/icon_action.dart';
 import '../../utils/khatm_service.dart';
 import 'mushaf_page_screen.dart';
@@ -96,6 +96,12 @@ class DailyKhatmLog extends HiveObject {
 
 const Color primaryGreen = Color(0xFF1FA45B);
 const Color secondaryGreen = Color(0xFF4FC3A1);
+
+const Color _gold = Color(0xFFE0A526);
+
+const LinearGradient _brandGradient = LinearGradient(
+  colors: [primaryGreen, secondaryGreen],
+);
 
 class KhatmScreen extends StatefulWidget {
   const KhatmScreen({super.key});
@@ -262,37 +268,42 @@ class _KhatmScreenState extends State<KhatmScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final a = _activeYear;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor, // CHANGED
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
         title: const Text(
           'Qur\'an Khatm',
           style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
+        // same horizontal gradient as the header, so they blend
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [primaryGreen, secondaryGreen],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: _brandGradient),
         ),
       ),
       body: Column(
         children: [
-          const _Header(),
+          _Header(
+            subtitle: a == null
+                ? 'Track and complete the Qur\'an with a yearly plan'
+                : '${a.year}  ·  ${a.completedCycles}/${a.targetCompletions} cycles',
+          ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               children: [
-                _activeYear != null
+                a != null
                     ? _activeYearCard(theme, isDark)
                     : _noPlanCard(theme, isDark),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
                 _historySection(theme, isDark),
               ],
             ),
@@ -303,32 +314,21 @@ class _KhatmScreenState extends State<KhatmScreen> {
   }
 
   Widget _activeYearCard(ThemeData theme, bool isDark) {
-    if (_activeYear == null) return const SizedBox();
+    final a = _activeYear;
+    if (a == null) return const SizedBox();
 
-    final totalTargetPages = _activeYear!.targetCompletions * cyclePages;
-    final pagesReadInYear =
-        (_activeYear!.completedCycles * cyclePages) +
-        _activeYear!.pagesReadTotal;
-    final pagesInCurrentCycle = _activeYear!.pagesReadTotal.toDouble();
+    final totalTargetPages = a.targetCompletions * cyclePages;
+    final pagesReadInYear = (a.completedCycles * cyclePages) + a.pagesReadTotal;
+    final pagesInCurrentCycle = a.pagesReadTotal.toDouble();
     final remainingPages = totalTargetPages - pagesReadInYear;
 
     final now = DateTime.now();
-    final endDate = _activeYear!.planEndDate;
+    final endDate = a.planEndDate;
     final daysRemaining = endDate.difference(now).inDays.clamp(1, 9999);
     final catchUpPagesPerDay = (remainingPages / daysRemaining).ceil();
 
-    // FIXED (Battery/CPU #7): was wrapped in FutureBuilder<int>(future:
-    // _service.pagesAheadOrBehind(), ...) — since _activeYearCard is
-    // called fresh from build() every rebuild, that constructed a brand
-    // new Future every time, and FutureBuilder restarts whenever the
-    // future *instance* changes — so this re-read Hive via
-    // getActiveYear() on every single rebuild of this screen, however
-    // caused. pagesAheadOrBehind's entire calculation is just arithmetic
-    // on a KhatmYear's own fields, and _activeYear above is already a
-    // live reference to that same Hive object (KhatmService shares the
-    // same in-memory object for a given box entry — see the matching
-    // reasoning in bug #7's fix), so it can be computed synchronously
-    // with no Hive access and no FutureBuilder at all.
+    // Synchronous: _activeYear is already a live Hive object, so no
+    // FutureBuilder / extra Hive read is needed on every rebuild.
     final diff = _pagesAheadOrBehind;
     KhatmStatus status;
     if (diff == 0) {
@@ -341,18 +341,22 @@ class _KhatmScreenState extends State<KhatmScreen> {
 
     Color statusColor;
     String statusLabel;
+    IconData statusIcon;
     switch (status) {
       case KhatmStatus.ahead:
         statusColor = primaryGreen;
         statusLabel = 'Ahead by $diff pages';
+        statusIcon = Icons.trending_up_rounded;
         break;
       case KhatmStatus.behind:
         statusColor = Colors.red.shade600;
         statusLabel = 'Behind by ${diff.abs()} pages';
+        statusIcon = Icons.trending_down_rounded;
         break;
       case KhatmStatus.onTrack:
         statusColor = Colors.indigo.shade600;
         statusLabel = 'On track';
+        statusIcon = Icons.flag_rounded;
     }
 
     final currentCycleProgress = (pagesInCurrentCycle / cyclePages).clamp(
@@ -361,234 +365,327 @@ class _KhatmScreenState extends State<KhatmScreen> {
     );
     final yearProgress = (pagesReadInYear / totalTargetPages).clamp(0.0, 1.0);
     final isFinished = pagesReadInYear >= totalTargetPages;
+    final muted = theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.55);
 
     return _card(
       theme: theme,
       isDark: isDark,
+      accent: statusColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ── Title row ──
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [primaryGreen, secondaryGreen],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.menu_book_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [primaryGreen, secondaryGreen],
                   ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${_activeYear!.year}',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: theme.textTheme.bodyLarge?.color,
-                        ), // CHANGED
+                  borderRadius: BorderRadius.circular(15),
+                  boxShadow: [
+                    BoxShadow(
+                      color: primaryGreen.withValues(alpha: 0.3),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.menu_book_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${a.year}',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: theme.textTheme.bodyLarge?.color,
                       ),
-                      Text(
-                        '${_activeYear!.targetCompletions}× target · ${_activeYear!.pagesPerDay} pages/day',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: theme.textTheme.bodyMedium?.color?.withValues(
-                            alpha: 0.5,
-                          ),
-                        ), // CHANGED
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${a.targetCompletions}× target · ${a.pagesPerDay} pages/day',
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ],
+                ),
               ),
               IconAction(
-                label: 'Delete khatm record for ${_activeYear!.year}',
-                onTap: () => _confirmDeleteYear(_activeYear!.year),
+                label: 'Delete khatm record for ${a.year}',
+                onTap: () => _confirmDeleteYear(a.year),
                 child: Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
-                    color: Colors.red.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
+                    color: Colors.redAccent.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
-                    Icons.delete_outline,
-                    color: Colors.red,
-                    size: 18,
+                    Icons.delete_outline_rounded,
+                    color: Colors.redAccent,
+                    size: 19,
                   ),
                 ),
               ),
             ],
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
 
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: ScaleTransition(scale: anim, child: child),
-            ),
-            child: Container(
-              key: ValueKey(statusLabel),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: statusColor,
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: statusColor.withValues(alpha: 0.3),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
+          // ── Hero: ring + status ──
+          Row(
+            children: [
+              SizedBox(
+                width: 116,
+                height: 116,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: yearProgress),
+                  duration: const Duration(milliseconds: 900),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, v, _) => Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      SizedBox.expand(
+                        child: CircularProgressIndicator(
+                          value: 1,
+                          strokeWidth: 10,
+                          color: statusColor.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      SizedBox.expand(
+                        child: CircularProgressIndicator(
+                          value: v,
+                          strokeWidth: 10,
+                          strokeCap: StrokeCap.round,
+                          color: statusColor,
+                        ),
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${(v * 100).round()}%',
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: theme.textTheme.bodyLarge?.color,
+                              height: 1.1,
+                            ),
+                          ),
+                          Text(
+                            'of the year',
+                            style: TextStyle(fontSize: 10.5, color: muted),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    statusLabel,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12.5,
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: ScaleTransition(scale: anim, child: child),
+                      ),
+                      child: Container(
+                        key: ValueKey(statusLabel),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: statusColor.withValues(alpha: 0.3),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(statusIcon, color: Colors.white, size: 16),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                statusLabel,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    Text(
+                      '$pagesReadInYear / $totalTargetPages pages',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: theme.textTheme.bodyLarge?.color,
+                      ),
+                    ),
+                    if (status == KhatmStatus.behind) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Catch-up pace: $catchUpPagesPerDay pages/day',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.red.shade400,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
+            ],
           ),
 
-          if (status == KhatmStatus.behind) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Catch-up pace: $catchUpPagesPerDay pages/day',
-              style: TextStyle(
-                fontSize: 12,
-                color: theme.textTheme.bodyMedium?.color?.withValues(
-                  alpha: 0.5,
-                ),
-                fontWeight: FontWeight.w600,
-              ), // CHANGED
-            ),
-          ],
+          const SizedBox(height: 20),
 
-          const SizedBox(height: 18),
-
+          // ── Stats ──
           Row(
             children: [
               Expanded(
                 child: _statChip(
+                  Icons.loop_rounded,
                   'Cycles',
-                  '${_activeYear!.completedCycles}/${_activeYear!.targetCompletions}',
+                  '${a.completedCycles}/${a.targetCompletions}',
                   isDark,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _statChip(
+                  Icons.event_rounded,
                   'Started',
-                  DateFormat('MMM d').format(_activeYear!.startDate),
+                  DateFormat('MMM d').format(a.startDate),
+                  isDark,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _statChip(
+                  Icons.speed_rounded,
+                  'Pages/day',
+                  '${a.pagesPerDay}',
                   isDark,
                 ),
               ),
             ],
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
 
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Current Cycle',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: theme.textTheme.bodyMedium?.color?.withValues(
-                          alpha: 0.5,
-                        ),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ), // CHANGED
-                    const SizedBox(height: 6),
-                    _buildProgressBar(
-                      currentCycleProgress,
-                      statusColor,
-                      pagesInCurrentCycle.toInt(),
-                      cyclePages,
-                      isDark,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Year Progress',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: theme.textTheme.bodyMedium?.color?.withValues(
-                          alpha: 0.5,
-                        ),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ), // CHANGED
-                    const SizedBox(height: 6),
-                    _buildProgressBar(
-                      yearProgress,
-                      statusColor,
-                      pagesReadInYear,
-                      totalTargetPages,
-                      isDark,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          // ── Current cycle ──
+          Text(
+            'Current Cycle',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: theme.textTheme.bodyLarge?.color,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildProgressBar(
+            currentCycleProgress,
+            statusColor,
+            pagesInCurrentCycle.toInt(),
+            cyclePages,
+            isDark,
           ),
 
           const SizedBox(height: 18),
 
+          // ── Actions ──
           Row(
             children: [
               Expanded(
-                child: ElevatedButton.icon(
-                  icon: Icon(
-                    isFinished ? Icons.check_circle : Icons.menu_book,
-                    size: 18,
-                  ),
-                  label: Text(
-                    isFinished ? 'Year Complete' : 'Continue Reading',
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryGreen,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: isDark
-                        ? Colors.white12
-                        : Colors.grey.shade200, // CHANGED
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
+                child: Opacity(
+                  opacity: isFinished ? 0.55 : 1,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: isFinished ? null : _brandGradient,
+                      color: isFinished
+                          ? (isDark ? Colors.white12 : Colors.grey.shade200)
+                          : null,
                       borderRadius: BorderRadius.circular(14),
+                      boxShadow: isFinished
+                          ? null
+                          : [
+                              BoxShadow(
+                                color: primaryGreen.withValues(alpha: 0.3),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
                     ),
-                    elevation: 0,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: isFinished ? null : _startReading,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                isFinished
+                                    ? Icons.check_circle_rounded
+                                    : Icons.menu_book_rounded,
+                                size: 19,
+                                color: isFinished
+                                    ? theme.textTheme.bodyMedium?.color
+                                    : Colors.white,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                isFinished
+                                    ? 'Year Complete'
+                                    : 'Continue Reading',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: isFinished
+                                      ? theme.textTheme.bodyMedium?.color
+                                      : Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  onPressed: isFinished ? null : _startReading,
                 ),
               ),
               const SizedBox(width: 10),
@@ -596,18 +693,151 @@ class _KhatmScreenState extends State<KhatmScreen> {
                 label: 'Log a completed reading cycle',
                 onTap: _confirmAddCycle,
                 child: Container(
-                  padding: const EdgeInsets.all(14),
+                  width: 50,
+                  height: 50,
                   decoration: BoxDecoration(
-                    color: primaryGreen.withValues(alpha: 0.1),
+                    color: primaryGreen.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: primaryGreen.withValues(alpha: 0.3),
+                    ),
                   ),
-                  child: Icon(Icons.add, color: primaryGreen),
+                  child: const Icon(Icons.add_rounded, color: primaryGreen),
                 ),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _statChip(IconData icon, String label, String value, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : const Color(0xFFF4F6F8),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 12, color: primaryGreen),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: isDark ? Colors.white60 : Colors.grey.shade600,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textDirection: TextDirection.ltr,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.bold,
+              color: isDark ? Colors.white : Colors.black87,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProgressBar(
+    double progress,
+    Color color,
+    int pages,
+    int totalPages,
+    bool isDark,
+  ) {
+    final accent2 = Color.lerp(color, Colors.white, 0.3)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: progress),
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.easeOutCubic,
+          builder: (context, value, _) {
+            return Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 10,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.grey.shade200,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: value,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            gradient: LinearGradient(colors: [color, accent2]),
+                            boxShadow: value > 0
+                                ? [
+                                    BoxShadow(
+                                      color: color.withValues(alpha: 0.35),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 38,
+                  child: Text(
+                    '${(value * 100).toStringAsFixed(0)}%',
+                    textAlign: TextAlign.right,
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 5),
+        Text(
+          '$pages / $totalPages pages',
+          textDirection: TextDirection.ltr,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            color: isDark ? Colors.white70 : Colors.black54,
+          ),
+        ),
+      ],
     );
   }
 
@@ -630,104 +860,6 @@ class _KhatmScreenState extends State<KhatmScreen> {
 
     return actualPages -
         expectedPages.clamp(0, cyclePages * active.targetCompletions);
-  }
-
-  Widget _statChip(String label, String value, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.06)
-            : const Color(0xFFF4F6F8), // CHANGED
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              color: isDark ? Colors.white70 : Colors.grey.shade600,
-              fontWeight: FontWeight.w600,
-            ),
-          ), // CHANGED
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white : Colors.black87,
-            ),
-          ), // CHANGED
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProgressBar(
-    double progress,
-    Color color,
-    int pages,
-    int totalPages,
-    bool isDark,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: progress),
-          duration: const Duration(milliseconds: 700),
-          curve: Curves.easeOutCubic,
-          builder: (context, value, _) {
-            final textColor = value < 0.3
-                ? (isDark ? Colors.white : Colors.black87)
-                : Colors.white; // CHANGED
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  height: 16,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : Colors.grey.shade200, // CHANGED
-                  ),
-                ),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: LinearProgressIndicator(
-                    value: value,
-                    minHeight: 16,
-                    backgroundColor: Colors.transparent,
-                    valueColor: AlwaysStoppedAnimation(color),
-                  ),
-                ),
-                Text(
-                  "${(value * 100).toStringAsFixed(0)}%",
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '$pages / $totalPages pages',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w500,
-            color: isDark ? Colors.white70 : Colors.black87,
-          ), // CHANGED
-        ),
-      ],
-    );
   }
 
   Widget _noPlanCard(ThemeData theme, bool isDark) {
@@ -753,27 +885,61 @@ class _KhatmScreenState extends State<KhatmScreen> {
       isDark: isDark,
       child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: primaryGreen.withValues(alpha: 0.08),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.track_changes_rounded,
-              size: 44,
-              color: primaryGreen.withValues(alpha: 0.5),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 140,
+            height: 140,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 140,
+                  height: 140,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: primaryGreen.withValues(alpha: 0.05),
+                  ),
+                ),
+                Container(
+                  width: 102,
+                  height: 102,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: primaryGreen.withValues(alpha: 0.09),
+                  ),
+                ),
+                Container(
+                  width: 70,
+                  height: 70,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: _brandGradient,
+                    boxShadow: [
+                      BoxShadow(
+                        color: primaryGreen.withValues(alpha: 0.35),
+                        blurRadius: 16,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.track_changes_rounded,
+                    color: Colors.white,
+                    size: 32,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           Text(
             'No active Khatm plan',
             style: TextStyle(
-              fontSize: 16,
+              fontSize: 18,
               fontWeight: FontWeight.bold,
               color: theme.textTheme.bodyLarge?.color,
             ),
-          ), // CHANGED
+          ),
           const SizedBox(height: 8),
           Text(
             canCreatePlan
@@ -781,32 +947,70 @@ class _KhatmScreenState extends State<KhatmScreen> {
                 : 'You already have a Khatm record for $now. Finish or delete it to start a new one.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.5),
-              fontSize: 12.5,
-            ), // CHANGED
+              color: theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.55),
+              fontSize: 13.5,
+              height: 1.5,
+            ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
             child: Tooltip(
               message: canCreatePlan
                   ? 'Create a new plan'
                   : 'Finish or delete the current year record first.',
-              child: ElevatedButton.icon(
-                onPressed: canCreatePlan ? _configurePlan : null,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Create Plan'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryGreen,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: isDark
-                      ? Colors.white12
-                      : Colors.grey.shade200, // CHANGED
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
+              child: Opacity(
+                opacity: canCreatePlan ? 1 : 0.55,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: canCreatePlan ? _brandGradient : null,
+                    color: canCreatePlan
+                        ? null
+                        : (isDark ? Colors.white12 : Colors.grey.shade200),
                     borderRadius: BorderRadius.circular(14),
+                    boxShadow: canCreatePlan
+                        ? [
+                            BoxShadow(
+                              color: primaryGreen.withValues(alpha: 0.3),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ]
+                        : null,
                   ),
-                  elevation: 0,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: canCreatePlan ? _configurePlan : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.add_rounded,
+                              size: 20,
+                              color: canCreatePlan
+                                  ? Colors.white
+                                  : theme.textTheme.bodyMedium?.color,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Create Plan',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                color: canCreatePlan
+                                    ? Colors.white
+                                    : theme.textTheme.bodyMedium?.color,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -823,42 +1027,83 @@ class _KhatmScreenState extends State<KhatmScreen> {
           padding: const EdgeInsets.symmetric(vertical: 24),
           child: Column(
             children: [
-              Icon(
-                Icons.history_rounded,
-                size: 36,
-                color: theme.textTheme.bodyMedium?.color?.withValues(
-                  alpha: 0.2,
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: primaryGreen.withValues(alpha: 0.08),
+                  shape: BoxShape.circle,
                 ),
-              ), // CHANGED
-              const SizedBox(height: 8),
+                child: Icon(
+                  Icons.history_rounded,
+                  size: 28,
+                  color: primaryGreen.withValues(alpha: 0.5),
+                ),
+              ),
+              const SizedBox(height: 10),
               Text(
                 'No previous years yet',
                 style: TextStyle(
                   color: theme.textTheme.bodyMedium?.color?.withValues(
-                    alpha: 0.5,
+                    alpha: 0.55,
                   ),
-                  fontSize: 13,
+                  fontSize: 13.5,
                 ),
-              ), // CHANGED
+              ),
             ],
           ),
         ),
       );
     }
 
+    final dateFmt = DateFormat('MMM d, y');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 12),
-          child: Text(
-            'History',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: theme.textTheme.bodyLarge?.color,
-            ),
-          ), // CHANGED
+          padding: const EdgeInsets.only(left: 2, bottom: 12, top: 4),
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 16,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [primaryGreen, secondaryGreen],
+                  ),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'History',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: theme.textTheme.bodyLarge?.color,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: primaryGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${_history.length}',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: primaryGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         ..._history.asMap().entries.map((entry) {
           final index = entry.key;
@@ -872,6 +1117,7 @@ class _KhatmScreenState extends State<KhatmScreen> {
               .clamp(0, 1)
               .toDouble();
           final completed = pagesReadInYear >= totalTargetPages;
+          final accent = completed ? _gold : Colors.indigo.shade600;
 
           return TweenAnimationBuilder<double>(
             key: ValueKey('history_${y.year}'),
@@ -885,7 +1131,10 @@ class _KhatmScreenState extends State<KhatmScreen> {
                 child: child,
               ),
             ),
-            child: GestureDetector(
+            child: _card(
+              theme: theme,
+              isDark: isDark,
+              accent: accent,
               onTap: () {
                 HapticFeedback.selectionClick();
                 setState(() {
@@ -894,149 +1143,166 @@ class _KhatmScreenState extends State<KhatmScreen> {
                       : _expandedYears.add(y.year);
                 });
               },
-              child: _card(
-                theme: theme,
-                isDark: isDark,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          gradient: completed
+                              ? const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [_gold, Color(0xFFF2C94C)],
+                                )
+                              : null,
+                          color: completed
+                              ? null
+                              : (isDark
+                                    ? Colors.white.withValues(alpha: 0.08)
+                                    : Colors.grey.shade100),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(
+                          completed
+                              ? Icons.emoji_events_rounded
+                              : Icons.menu_book_rounded,
+                          size: 21,
+                          color: completed
+                              ? Colors.white
+                              : (isDark
+                                    ? Colors.white54
+                                    : Colors.grey.shade500),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: completed
-                                    ? primaryGreen.withValues(alpha: 0.1)
-                                    : (isDark
-                                          ? Colors.white.withValues(alpha: 0.06)
-                                          : Colors.grey.shade100), // CHANGED
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                completed
-                                    ? Icons.emoji_events_rounded
-                                    : Icons.menu_book_rounded,
-                                size: 18,
-                                color: completed
-                                    ? primaryGreen
-                                    : (isDark
-                                          ? Colors.white38
-                                          : Colors.grey.shade400), // CHANGED
-                              ),
-                            ),
-                            const SizedBox(width: 12),
                             Text(
                               y.year.toString(),
+                              textDirection: TextDirection.ltr,
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                fontSize: 16,
+                                fontSize: 17,
                                 color: theme.textTheme.bodyLarge?.color,
                               ),
-                            ), // CHANGED
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            AnimatedRotation(
-                              turns: expanded ? 0.5 : 0,
-                              duration: const Duration(milliseconds: 200),
-                              child: Icon(
-                                Icons.expand_more,
-                                color: theme.textTheme.bodyMedium?.color
-                                    ?.withValues(alpha: 0.4),
-                              ), // CHANGED
                             ),
-                            const SizedBox(width: 4),
-                            IconAction(
-                              label: 'Delete khatm record for ${y.year}',
-                              onTap: () => _confirmDeleteYear(y.year),
-                              child: Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: Colors.red.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Icon(
-                                  Icons.delete_outline,
-                                  color: Colors.red,
-                                  size: 16,
-                                ),
+                            const SizedBox(height: 2),
+                            Text(
+                              completed
+                                  ? 'Completed · ${y.targetCompletions}× khatm'
+                                  : '${y.completedCycles}/${y.targetCompletions} cycles',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: completed
+                                    ? _gold
+                                    : theme.textTheme.bodyMedium?.color
+                                          ?.withValues(alpha: 0.55),
                               ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOutCubic,
-                      child: expanded
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: 14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
+                      ),
+                      AnimatedRotation(
+                        turns: expanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(
+                          Icons.expand_more_rounded,
+                          color: theme.textTheme.bodyMedium?.color?.withValues(
+                            alpha: 0.45,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconAction(
+                        label: 'Delete khatm record for ${y.year}',
+                        onTap: () => _confirmDeleteYear(y.year),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.redAccent.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: Colors.redAccent,
+                            size: 17,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _buildProgressBar(
+                    yearProgress,
+                    accent,
+                    pagesReadInYear,
+                    totalTargetPages,
+                    isDark,
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOutCubic,
+                    child: expanded
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Divider(
+                                  height: 16,
+                                  color: primaryGreen.withValues(alpha: 0.15),
+                                ),
+                                _row(
+                                  Icons.flag_rounded,
+                                  'Target Khatms',
+                                  y.targetCompletions.toString(),
+                                  theme,
+                                ),
+                                _row(
+                                  Icons.speed_rounded,
+                                  'Pages / Day',
+                                  y.pagesPerDay.toString(),
+                                  theme,
+                                ),
+                                _row(
+                                  Icons.loop_rounded,
+                                  'Completed Cycles',
+                                  y.completedCycles.toString(),
+                                  theme,
+                                ),
+                                _row(
+                                  Icons.auto_stories_rounded,
+                                  'Pages Read',
+                                  y.pagesReadTotal.toString(),
+                                  theme,
+                                ),
+                                _row(
+                                  Icons.play_circle_outline_rounded,
+                                  'Start Date',
+                                  dateFmt.format(y.startDate),
+                                  theme,
+                                ),
+                                if (y.endDate != null)
                                   _row(
-                                    'Target Khatms',
-                                    y.targetCompletions.toString(),
+                                    Icons.stop_circle_outlined,
+                                    'End Date',
+                                    dateFmt.format(y.endDate!),
                                     theme,
                                   ),
-                                  _row(
-                                    'Pages / Day',
-                                    y.pagesPerDay.toString(),
-                                    theme,
-                                  ),
-                                  _row(
-                                    'Completed Cycles',
-                                    y.completedCycles.toString(),
-                                    theme,
-                                  ),
-                                  _row(
-                                    'Pages Read',
-                                    y.pagesReadTotal.toString(),
-                                    theme,
-                                  ),
-                                  _row(
-                                    'Start Date',
-                                    '${y.startDate.year}-${y.startDate.month}-${y.startDate.day}',
-                                    theme,
-                                  ),
-                                  if (y.endDate != null)
-                                    _row(
-                                      'End Date',
-                                      '${y.endDate!.year}-${y.endDate!.month}-${y.endDate!.day}',
-                                      theme,
-                                    ),
-                                  const SizedBox(height: 14),
-                                  Text(
-                                    'Year Progress',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: theme.textTheme.bodyMedium?.color
-                                          ?.withValues(alpha: 0.5),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ), // CHANGED
-                                  const SizedBox(height: 6),
-                                  _buildProgressBar(
-                                    yearProgress,
-                                    Colors.indigo.shade600,
-                                    pagesReadInYear,
-                                    totalTargetPages,
-                                    isDark,
-                                  ),
-                                ],
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ),
+                              ],
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
               ),
             ),
           );
@@ -1151,46 +1417,79 @@ class _KhatmScreenState extends State<KhatmScreen> {
     required Widget child,
     required ThemeData theme,
     required bool isDark,
+    Color accent = primaryGreen,
+    VoidCallback? onTap,
   }) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: theme.cardColor, // CHANGED
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
+            color: accent.withValues(alpha: isDark ? 0.12 : 0.09),
+            blurRadius: 18,
+            spreadRadius: 1,
+          ),
+          BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
-            blurRadius: 14,
+            blurRadius: 12,
             offset: const Offset(0, 6),
-          ), // CHANGED
+          ),
         ],
       ),
-      child: child,
+      child: Material(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            children: [
+              // accent strip on the left edge
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 5,
+                child: Container(color: accent),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 18, 18, 18),
+                child: child,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _row(String label, String value, ThemeData theme) {
+  Widget _row(IconData icon, String label, String value, ThemeData theme) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.5),
-              fontSize: 13,
+          Icon(icon, size: 15, color: primaryGreen),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: theme.textTheme.bodyMedium?.color?.withValues(
+                  alpha: 0.6,
+                ),
+                fontSize: 13,
+              ),
             ),
-          ), // CHANGED
+          ),
           Text(
             value,
             style: TextStyle(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               fontSize: 13,
               color: theme.textTheme.bodyLarge?.color,
             ),
-          ), // CHANGED
+          ),
         ],
       ),
     );
@@ -1210,6 +1509,8 @@ class _KhatmPlanDialog extends StatefulWidget {
 class _KhatmPlanDialogState extends State<_KhatmPlanDialog> {
   late final TextEditingController _controller;
   bool _startFromYearStart = false;
+
+  static const List<int> _presets = [1, 2, 3, 5, 12];
 
   @override
   void initState() {
@@ -1241,6 +1542,39 @@ class _KhatmPlanDialogState extends State<_KhatmPlanDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final fieldFill = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : const Color(0xFFF4F6F8);
+    final textColor = theme.textTheme.bodyLarge?.color;
+
+    Widget label(String t) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 13,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [primaryGreen, secondaryGreen],
+              ),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            t,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              color: textColor,
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -1248,204 +1582,292 @@ class _KhatmPlanDialogState extends State<_KhatmPlanDialog> {
       child: Container(
         constraints: const BoxConstraints(maxWidth: 420),
         decoration: BoxDecoration(
-          color: theme.cardColor, // CHANGED
+          color: theme.cardColor,
           borderRadius: BorderRadius.circular(28),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.15),
               blurRadius: 30,
               offset: const Offset(0, 12),
-            ), // CHANGED
+            ),
           ],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 20, 12, 16),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [primaryGreen, secondaryGreen],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // ── Header ──
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 20, 12, 16),
+                decoration: const BoxDecoration(
+                  gradient: _brandGradient,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                 ),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.track_changes_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'Khatm Plan',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
+                        color: Colors.white.withValues(alpha: 0.18),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
-                        Icons.close,
+                        Icons.track_changes_rounded,
                         color: Colors.white,
-                        size: 18,
+                        size: 20,
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: _controller,
-                    keyboardType: TextInputType.number,
-                    // FIXED (bug #12): keyboardType only hints which soft
-                    // keyboard to show — a paste or hardware keyboard could
-                    // still insert non-digit text, which the old
-                    // int.tryParse-only check would reject silently with
-                    // no explanation. digitsOnly stops it at the source.
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(2),
-                    ],
-                    onChanged: (_) => setState(() {}),
-                    style: TextStyle(
-                      color: theme.textTheme.bodyLarge?.color,
-                    ), // ADD
-                    decoration: InputDecoration(
-                      labelText: 'Completions per year',
-                      hintText: 'e.g. 1, 2, 3...',
-                      // FIXED (bug #12): surfaces why the button is
-                      // disabled instead of 0 (or something above the
-                      // cap) just silently failing to submit.
-                      errorText: _controller.text.isNotEmpty && !_canSubmit
-                          ? 'Enter 1-$_maxCyclesPerYear'
-                          : null,
-                      filled: true,
-                      fillColor: isDark
-                          ? Colors.white.withValues(alpha: 0.06)
-                          : const Color(0xFFF4F6F8), // CHANGED
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      prefixIcon: const Icon(Icons.repeat_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Start counting from',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: theme.textTheme.bodyMedium?.color?.withValues(
-                        alpha: 0.7,
-                      ),
-                    ), // CHANGED
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(child: _optionTile('January 1st', true, isDark)),
-                      const SizedBox(width: 10),
-                      Expanded(child: _optionTile('Today', false, isDark)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: BorderSide(
-                          color: isDark ? Colors.white24 : Colors.grey.shade300,
-                        ), // CHANGED
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
+                    const SizedBox(width: 12),
+                    const Expanded(
                       child: Text(
-                        'Cancel',
+                        'Khatm Plan',
                         style: TextStyle(
-                          color: theme.textTheme.bodyMedium?.color?.withValues(
-                            alpha: 0.7,
-                          ),
-                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                         ),
-                      ), // CHANGED
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 200),
-                      opacity: _canSubmit ? 1 : 0.5,
-                      child: ElevatedButton(
-                        onPressed: _canSubmit
-                            ? () => Navigator.pop(context, {
-                                "cycles": _parsedCycles!,
-                                "startFromYearStart": _startFromYearStart,
-                              })
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.close,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    label('Completions per year'),
+                    TextField(
+                      controller: _controller,
+                      keyboardType: TextInputType.number,
+                      // keyboardType only hints which soft keyboard to show;
+                      // digitsOnly is the actual guard against pastes.
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(2),
+                      ],
+                      onChanged: (_) => setState(() {}),
+                      cursorColor: primaryGreen,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: textColor,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'e.g. 1, 2, 3...',
+                        hintStyle: TextStyle(
+                          color: theme.textTheme.bodyMedium?.color?.withValues(
+                            alpha: 0.35,
+                          ),
+                        ),
+                        errorText: _controller.text.isNotEmpty && !_canSubmit
+                            ? 'Enter 1-$_maxCyclesPerYear'
                             : null,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryGreen,
-                          disabledBackgroundColor: isDark
-                              ? Colors.white12
-                              : Colors.grey.shade300, // CHANGED
+                        filled: true,
+                        fillColor: fieldFill,
+                        prefixIcon: const Icon(
+                          Icons.repeat_rounded,
+                          color: primaryGreen,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(
+                            color: primaryGreen.withValues(alpha: 0.5),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final p in _presets)
+                          GestureDetector(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _controller.text = '$p');
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: _parsedCycles == p
+                                    ? _brandGradient
+                                    : null,
+                                color: _parsedCycles == p
+                                    ? null
+                                    : primaryGreen.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Text(
+                                '$p×',
+                                textDirection: TextDirection.ltr,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: _parsedCycles == p
+                                      ? Colors.white
+                                      : primaryGreen,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    label('Start counting from'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _optionTile(
+                            Icons.calendar_month_rounded,
+                            'January 1st',
+                            true,
+                            isDark,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _optionTile(
+                            Icons.today_rounded,
+                            'Today',
+                            false,
+                            isDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // ── Buttons ──
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(
+                            color: isDark
+                                ? Colors.white24
+                                : Colors.grey.shade300,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          elevation: 0,
                         ),
-                        child: const Text(
-                          'Save',
+                        child: Text(
+                          'Cancel',
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: theme.textTheme.bodyMedium?.color
+                                ?.withValues(alpha: 0.7),
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 200),
+                        opacity: _canSubmit ? 1 : 0.5,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: _canSubmit ? _brandGradient : null,
+                            color: _canSubmit
+                                ? null
+                                : (isDark
+                                      ? Colors.white12
+                                      : Colors.grey.shade300),
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: _canSubmit
+                                ? [
+                                    BoxShadow(
+                                      color: primaryGreen.withValues(
+                                        alpha: 0.3,
+                                      ),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 5),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: _canSubmit
+                                  ? () => Navigator.pop(context, {
+                                      "cycles": _parsedCycles!,
+                                      "startFromYearStart": _startFromYearStart,
+                                    })
+                                  : null,
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 14),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.check_rounded,
+                                      color: Colors.white,
+                                      size: 19,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Save',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _optionTile(String label, bool value, bool isDark) {
+  Widget _optionTile(IconData icon, String label, bool value, bool isDark) {
     final selected = _startFromYearStart == value;
     return GestureDetector(
       onTap: () {
@@ -1456,37 +1878,41 @@ class _KhatmPlanDialogState extends State<_KhatmPlanDialog> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
+          gradient: selected ? _brandGradient : null,
           color: selected
-              ? primaryGreen.withValues(alpha: 0.1)
+              ? null
               : (isDark
                     ? Colors.white.withValues(alpha: 0.06)
-                    : const Color(0xFFF4F6F8)), // CHANGED
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? primaryGreen : Colors.transparent,
-            width: 1.5,
-          ),
+                    : const Color(0xFFF4F6F8)),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: primaryGreen.withValues(alpha: 0.3),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           children: [
             Icon(
-              selected ? Icons.check_circle : Icons.circle_outlined,
-              size: 18,
+              icon,
+              size: 22,
               color: selected
-                  ? primaryGreen
-                  : (isDark ? Colors.white38 : Colors.grey.shade400), // CHANGED
+                  ? Colors.white
+                  : (isDark ? Colors.white54 : Colors.grey.shade500),
             ),
             const SizedBox(height: 6),
             Text(
               label,
               style: TextStyle(
                 fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 color: selected
-                    ? primaryGreen
-                    : (isDark
-                          ? Colors.white60
-                          : Colors.grey.shade600), // CHANGED
+                    ? Colors.white
+                    : (isDark ? Colors.white60 : Colors.grey.shade600),
               ),
             ),
           ],
@@ -1497,34 +1923,97 @@ class _KhatmPlanDialogState extends State<_KhatmPlanDialog> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header();
+  final String subtitle;
+
+  const _Header({required this.subtitle});
 
   @override
   Widget build(BuildContext context) {
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(15, 20, 15, 26),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Your Khatm Journey',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: 6),
-          Text(
-            'Track and complete the Qur\'an with a yearly plan',
-            style: TextStyle(color: Colors.white70),
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Your Khatm Journey',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            subtitle,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white30),
+                    ),
+                    child: const Icon(
+                      Icons.auto_stories_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -9,6 +9,103 @@ import 'package:saleti/utils/religious_settings.dart';
 import 'credits_screen.dart';
 import 'package:saleti/utils/theme_controller.dart';
 
+const Color _kGreen = Color(0xFF1FA45B);
+const Color _kGreen2 = Color(0xFF4FC3A1);
+const LinearGradient _brandGradient = LinearGradient(
+  colors: [_kGreen, _kGreen2],
+);
+
+/// Sliding-pill selector, replaces SegmentedButton.
+class _Segments<T> extends StatelessWidget {
+  final List<({T value, String label, IconData? icon})> items;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  const _Segments({
+    required this.items,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final fill = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : const Color(0xFFF4F6F8);
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          for (final it in items)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onChanged(it.value);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  decoration: BoxDecoration(
+                    gradient: it.value == selected ? _brandGradient : null,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: it.value == selected
+                        ? [
+                            BoxShadow(
+                              color: _kGreen.withValues(alpha: 0.3),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (it.icon != null) ...[
+                        Icon(
+                          it.icon,
+                          size: 17,
+                          color: it.value == selected
+                              ? Colors.white
+                              : theme.textTheme.bodyMedium?.color,
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          it.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: it.value == selected
+                                ? Colors.white
+                                : theme.textTheme.bodyMedium?.color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// FIXED (polish #2): calculation method, madhab, high-latitude rule, and
 /// per-prayer minute adjustments were hard-coded before ReligiousSettings
 /// existed. This is the UI for it — reached from a settings icon next to
@@ -147,12 +244,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: theme.textTheme.bodyLarge?.color,
-          ),
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: _kGreen.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                bg.computeLuminance() < 0.5
+                    ? Icons.dark_mode_rounded
+                    : Icons.light_mode_rounded,
+                size: 17,
+                color: _kGreen,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              title,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+                color: theme.textTheme.bodyLarge?.color,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         // Live preview on that mode's background
@@ -161,8 +278,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: Colors.grey.withValues(alpha: 0.25),
+              width: 1.5,
+            ),
           ),
           child: Column(
             children: [
@@ -326,50 +446,100 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required ValueChanged<Color?> onChanged,
   }) {
     final shown = current ?? fallback;
+    final hex =
+        '#${shown.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+    final fill = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : const Color(0xFFF4F6F8);
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              current == null ? '$label (default)' : label,
-              style: TextStyle(color: theme.textTheme.bodyLarge?.color),
-            ),
-          ),
-          if (current != null)
-            IconButton(
-              tooltip: 'Reset to default',
-              visualDensity: VisualDensity.compact,
-              icon: Icon(
-                Icons.restart_alt_rounded,
-                size: 20,
-                color: isDark ? Colors.white70 : Colors.black54,
-              ),
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                onChanged(null);
-              },
-            ),
-          GestureDetector(
-            onTap: () async {
-              HapticFeedback.selectionClick();
-              final picked = await _pickColor(shown);
-              if (picked != null) onChanged(picked);
-            },
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: shown,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Colors.grey.withValues(alpha: 0.5),
-                  width: 1.5,
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: fill,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () async {
+            HapticFeedback.selectionClick();
+            final picked = await _pickColor(shown);
+            if (picked != null) onChanged(picked);
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: shown,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.grey.withValues(alpha: 0.5),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: shown.withValues(alpha: 0.35),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: theme.textTheme.bodyLarge?.color,
+                        ),
+                      ),
+                      Text(
+                        current == null ? 'Default' : hex,
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: theme.textTheme.bodyMedium?.color?.withValues(
+                            alpha: 0.55,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (current != null)
+                  IconButton(
+                    tooltip: 'Reset to default',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.restart_alt_rounded,
+                      size: 20,
+                      color: _kGreen,
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      onChanged(null);
+                    },
+                  )
+                else
+                  const Padding(
+                    padding: EdgeInsets.only(right: 8),
+                    child: Icon(
+                      Icons.colorize_rounded,
+                      size: 18,
+                      color: _kGreen,
+                    ),
+                  ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -393,17 +563,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
               pickerAreaHeightPercent: 0.7,
             ),
           ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: primaryGreen),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _kGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
               onPressed: () => Navigator.pop(ctx, temp),
               child: const Text(
                 'Select',
-                style: TextStyle(color: Colors.white),
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -458,359 +639,636 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return key[0].toUpperCase() + key.substring(1);
   }
 
+  Widget _header() {
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: _kGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Make it yours',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Text(
+                            'Prayer times, Hijri, Mushaf & theme',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white30),
+                    ),
+                    child: const Icon(
+                      Icons.tune_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _saveBar(ThemeData theme, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Opacity(
+          opacity: _saving ? 0.6 : 1,
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: _brandGradient,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: _kGreen.withValues(alpha: 0.35),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: _saving ? null : _save,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_saving)
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
+                        )
+                      else
+                        const Icon(Icons.check_rounded, color: Colors.white),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Save settings',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _hint(ThemeData theme, bool isDark, String text) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _kGreen.withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 1),
+            child: Icon(Icons.info_outline_rounded, size: 16, color: _kGreen),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: theme.textTheme.bodyMedium?.color?.withValues(
+                  alpha: 0.75,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final fieldFill = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : const Color(0xFFF4F6F8);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         elevation: 0,
-        backgroundColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         centerTitle: true,
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        // same horizontal gradient as the header, so they blend
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [primaryGreen, secondaryGreen],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: _brandGradient),
         ),
         title: const Text(
           'Settings',
           style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      bottomNavigationBar: _saveBar(theme, isDark),
+      body: Column(
         children: [
-          _sectionCard(
-            theme,
-            title: 'Prayer calculation',
-            children: [
-              Text(
-                'Changes here affect every prayer time and azan alarm in the app.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: theme.textTheme.bodyMedium?.color?.withValues(
-                    alpha: 0.6,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              _label(theme, 'Calculation method'),
-              DropdownButtonFormField<CalculationMethod>(
-                value: _method,
-                isExpanded: true,
-                decoration: _fieldDecoration(isDark),
-                items: CalculationMethod.values
-                    .map(
-                      (m) => DropdownMenuItem(
-                        value: m,
-                        child: Text(
-                          _methodLabel(m),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+          _header(),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              children: [
+                _sectionCard(
+                  theme,
+                  isDark,
+                  icon: Icons.access_time_filled_rounded,
+                  title: 'Prayer calculation',
+                  children: [
+                    _hint(
+                      theme,
+                      isDark,
+                      'Changes here affect every prayer time and azan alarm in the app.',
+                    ),
+                    const SizedBox(height: 16),
+                    _label(theme, 'Calculation method'),
+                    DropdownButtonFormField<CalculationMethod>(
+                      value: _method,
+                      isExpanded: true,
+                      dropdownColor: theme.cardColor,
+                      borderRadius: BorderRadius.circular(16),
+                      decoration: _fieldDecoration(isDark),
+                      items: CalculationMethod.values
+                          .map(
+                            (m) => DropdownMenuItem(
+                              value: m,
+                              child: Text(
+                                _methodLabel(m),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (m) {
+                        if (m != null) setState(() => _method = m);
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    _label(theme, 'Madhab (affects Asr time)'),
+                    _Segments<Madhab>(
+                      items: const [
+                        (value: Madhab.shafi, label: 'Shafi', icon: null),
+                        (value: Madhab.hanafi, label: 'Hanafi', icon: null),
+                      ],
+                      selected: _madhab,
+                      onChanged: (m) => setState(() => _madhab = m),
+                    ),
+                    const SizedBox(height: 16),
+                    _label(theme, 'High-latitude rule'),
+                    DropdownButtonFormField<HighLatitudeRule>(
+                      value: _highLatitudeRule,
+                      isExpanded: true,
+                      dropdownColor: theme.cardColor,
+                      borderRadius: BorderRadius.circular(16),
+                      decoration: _fieldDecoration(isDark),
+                      items: HighLatitudeRule.values
+                          .map(
+                            (r) => DropdownMenuItem(
+                              value: r,
+                              child: Text(
+                                _highLatLabel(r),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (r) {
+                        if (r != null) setState(() => _highLatitudeRule = r);
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    _label(
+                      theme,
+                      'Manual adjustments (minutes)',
+                      subtitle:
+                          'Nudge individual prayers to match your local mosque, if needed.',
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
                       ),
-                    )
-                    .toList(),
-                onChanged: (m) {
-                  if (m != null) setState(() => _method = m);
-                },
-              ),
-              const SizedBox(height: 14),
-              _label(theme, 'Madhab (affects Asr time)'),
-              SegmentedButton<Madhab>(
-                segments: const [
-                  ButtonSegment(value: Madhab.shafi, label: Text('Shafi')),
-                  ButtonSegment(value: Madhab.hanafi, label: Text('Hanafi')),
-                ],
-                selected: {_madhab},
-                onSelectionChanged: (s) => setState(() => _madhab = s.first),
-              ),
-              const SizedBox(height: 14),
-              _label(theme, 'High-latitude rule'),
-              DropdownButtonFormField<HighLatitudeRule>(
-                value: _highLatitudeRule,
-                isExpanded: true,
-                decoration: _fieldDecoration(isDark),
-                items: HighLatitudeRule.values
-                    .map(
-                      (r) => DropdownMenuItem(
-                        value: r,
-                        child: Text(
-                          _highLatLabel(r),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      decoration: BoxDecoration(
+                        color: fieldFill,
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                    )
-                    .toList(),
-                onChanged: (r) {
-                  if (r != null) setState(() => _highLatitudeRule = r);
-                },
-              ),
-              const SizedBox(height: 18),
-              _label(
-                theme,
-                'Manual adjustments (minutes)',
-                subtitle:
-                    'Nudge individual prayers to match your local mosque, if needed.',
-              ),
-              const SizedBox(height: 4),
-              for (final prayer in ReligiousSettings.adjustablePrayers)
-                _adjustmentRow(theme, isDark, prayer),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _sectionCard(
-            theme,
-            title: 'Hijri calendar',
-            children: [
-              Text(
-                "Hijri dates are calculated (Umm al-Qura), which can differ "
-                "from your local mosque's moon-sighting announcement by a "
-                "day. Adjust here if needed — this also affects Eid "
-                "detection.",
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: theme.textTheme.bodyMedium?.color?.withValues(
-                    alpha: 0.6,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              _stepperRow(
-                theme,
-                isDark,
-                label: _hijriOffset == 0
-                    ? 'No adjustment'
-                    : '${_hijriOffset > 0 ? '+' : ''}$_hijriOffset day${_hijriOffset.abs() == 1 ? '' : 's'}',
-                onDecrement: _hijriOffset > -_maxHijriOffsetDays
-                    ? () => setState(() => _hijriOffset--)
-                    : null,
-                onIncrement: _hijriOffset < _maxHijriOffsetDays
-                    ? () => setState(() => _hijriOffset++)
-                    : null,
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-          _sectionCard(
-            theme,
-            title: 'Mushaf text',
-            children: [
-              _label(theme, 'Text weight'),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<int>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 400, label: Text('Normal')),
-                    ButtonSegment(value: 700, label: Text('Bold')),
-                    ButtonSegment(value: 900, label: Text('W900')),
+                      child: Column(
+                        children: [
+                          for (final prayer
+                              in ReligiousSettings.adjustablePrayers)
+                            _adjustmentRow(theme, isDark, prayer),
+                        ],
+                      ),
+                    ),
                   ],
-                  selected: {_textWeight},
-                  onSelectionChanged: (s) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _textWeight = s.first);
-                  },
                 ),
-              ),
-              const SizedBox(height: 16),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                activeColor: primaryGreen,
-                title: Text(
-                  'Page flip animation',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                    color: theme.textTheme.bodyLarge?.color,
-                  ),
-                ),
-                subtitle: Text(
-                  'Turn pages like a book. Turn off for a plain slide.',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: theme.textTheme.bodyMedium?.color?.withValues(
-                      alpha: 0.55,
+                const SizedBox(height: 16),
+                _sectionCard(
+                  theme,
+                  isDark,
+                  icon: Icons.calendar_month_rounded,
+                  title: 'Hijri calendar',
+                  children: [
+                    _hint(
+                      theme,
+                      isDark,
+                      "Hijri dates are calculated (Umm al-Qura), which can differ "
+                      "from your local mosque's moon-sighting announcement by a "
+                      "day. Adjust here if needed — this also affects Eid "
+                      "detection.",
                     ),
-                  ),
-                ),
-                value: _pageFlip,
-                onChanged: (v) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _pageFlip = v);
-                },
-              ),
-              const SizedBox(height: 8),
-              _modeColors(
-                theme,
-                isDark,
-                title: 'Light mode',
-                bg: const Color(0xFFFFFFFF),
-                defaultText: Colors.black,
-                text: _textLight,
-                ayah: _ayahLight,
-                banner: _bannerLight,
-                pageLabel: _labelLight,
-                basmala: _basmalaLight,
-                onText: (c) => setState(() => _textLight = c),
-                onAyah: (c) => setState(() => _ayahLight = c),
-                onBanner: (c) => setState(() => _bannerLight = c),
-                onPageLabel: (c) => setState(() => _labelLight = c),
-                onBasmala: (c) => setState(() => _basmalaLight = c),
-              ),
-              const SizedBox(height: 18),
-              _modeColors(
-                theme,
-                isDark,
-                title: 'Dark mode',
-                bg: const Color(0xFF121212),
-                defaultText: Colors.white,
-                text: _textDark,
-                ayah: _ayahDark,
-                banner: _bannerDark,
-                pageLabel: _labelDark,
-                basmala: _basmalaDark,
-                onText: (c) => setState(() => _textDark = c),
-                onAyah: (c) => setState(() => _ayahDark = c),
-                onBanner: (c) => setState(() => _bannerDark = c),
-                onPageLabel: (c) => setState(() => _labelDark = c),
-                onBasmala: (c) => setState(() => _basmalaDark = c),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-          _sectionCard(
-            theme,
-            title: 'Appearance',
-            children: [
-              _label(theme, 'Theme'),
-              ListenableBuilder(
-                listenable: _themeController,
-                builder: (context, _) => SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<AppThemeMode>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: AppThemeMode.light,
-                        icon: Icon(Icons.light_mode_rounded, size: 18),
-                        label: Text('Light'),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
                       ),
-                      ButtonSegment(
-                        value: AppThemeMode.dark,
-                        icon: Icon(Icons.dark_mode_rounded, size: 18),
-                        label: Text('Dark'),
+                      decoration: BoxDecoration(
+                        color: fieldFill,
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                      ButtonSegment(
-                        value: AppThemeMode.system,
-                        icon: Icon(Icons.brightness_auto_rounded, size: 18),
-                        label: Text('Auto'),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Date offset',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: theme.textTheme.bodyLarge?.color,
+                              ),
+                            ),
+                          ),
+                          _stepperRow(
+                            theme,
+                            isDark,
+                            highlight: _hijriOffset != 0,
+                            width: 96,
+                            label: _hijriOffset == 0
+                                ? 'None'
+                                : '${_hijriOffset > 0 ? '+' : ''}$_hijriOffset day${_hijriOffset.abs() == 1 ? '' : 's'}',
+                            onDecrement: _hijriOffset > -_maxHijriOffsetDays
+                                ? () => setState(() => _hijriOffset--)
+                                : null,
+                            onIncrement: _hijriOffset < _maxHijriOffsetDays
+                                ? () => setState(() => _hijriOffset++)
+                                : null,
+                          ),
+                        ],
                       ),
-                    ],
-                    selected: {_themeController.mode},
-                    onSelectionChanged: (s) {
-                      HapticFeedback.selectionClick();
-                      _themeController.setMode(s.first);
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-          // ADDED (Store/legal #3): entry point for Amiri font / Qur'an
-          // text / mushaf data / frame image attribution and the
-          // open-source licenses page — see CreditsScreen.
-          _sectionCard(
-            theme,
-            title: 'About',
-            children: [
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const CreditsScreen()),
-                  ),
-                  icon: const Icon(Icons.info_outline_rounded),
-                  label: const Text('Credits & Licenses'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: primaryGreen,
-                    side: const BorderSide(color: primaryGreen),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
                     ),
-                  ),
+                  ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _saving ? null : _save,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryGreen,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: _saving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation(Colors.white),
-                      ),
-                    )
-                  : const Text(
-                      'Save',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                const SizedBox(height: 16),
+                _sectionCard(
+                  theme,
+                  isDark,
+                  icon: Icons.menu_book_rounded,
+                  title: 'Mushaf text',
+                  children: [
+                    _label(theme, 'Text weight'),
+                    _Segments<int>(
+                      items: const [
+                        (value: 400, label: 'Normal', icon: null),
+                        (value: 700, label: 'Bold', icon: null),
+                        (value: 900, label: 'W900', icon: null),
+                      ],
+                      selected: _textWeight,
+                      onChanged: (w) => setState(() => _textWeight = w),
                     ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+                      decoration: BoxDecoration(
+                        color: fieldFill,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: _kGreen,
+                        title: Text(
+                          'Page flip animation',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: theme.textTheme.bodyLarge?.color,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Turn pages like a book. Turn off for a plain slide.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: theme.textTheme.bodyMedium?.color
+                                ?.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        value: _pageFlip,
+                        onChanged: (v) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _pageFlip = v);
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    _modeColors(
+                      theme,
+                      isDark,
+                      title: 'Light mode',
+                      bg: const Color(0xFFFFFFFF),
+                      defaultText: Colors.black,
+                      text: _textLight,
+                      ayah: _ayahLight,
+                      banner: _bannerLight,
+                      pageLabel: _labelLight,
+                      basmala: _basmalaLight,
+                      onText: (c) => setState(() => _textLight = c),
+                      onAyah: (c) => setState(() => _ayahLight = c),
+                      onBanner: (c) => setState(() => _bannerLight = c),
+                      onPageLabel: (c) => setState(() => _labelLight = c),
+                      onBasmala: (c) => setState(() => _basmalaLight = c),
+                    ),
+                    const SizedBox(height: 22),
+                    _modeColors(
+                      theme,
+                      isDark,
+                      title: 'Dark mode',
+                      bg: const Color(0xFF121212),
+                      defaultText: Colors.white,
+                      text: _textDark,
+                      ayah: _ayahDark,
+                      banner: _bannerDark,
+                      pageLabel: _labelDark,
+                      basmala: _basmalaDark,
+                      onText: (c) => setState(() => _textDark = c),
+                      onAyah: (c) => setState(() => _ayahDark = c),
+                      onBanner: (c) => setState(() => _bannerDark = c),
+                      onPageLabel: (c) => setState(() => _labelDark = c),
+                      onBasmala: (c) => setState(() => _basmalaDark = c),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _sectionCard(
+                  theme,
+                  isDark,
+                  icon: Icons.palette_rounded,
+                  title: 'Appearance',
+                  children: [
+                    _label(theme, 'Theme'),
+                    ListenableBuilder(
+                      listenable: _themeController,
+                      builder: (context, _) => _Segments<AppThemeMode>(
+                        items: const [
+                          (
+                            value: AppThemeMode.light,
+                            label: 'Light',
+                            icon: Icons.light_mode_rounded,
+                          ),
+                          (
+                            value: AppThemeMode.dark,
+                            label: 'Dark',
+                            icon: Icons.dark_mode_rounded,
+                          ),
+                          (
+                            value: AppThemeMode.system,
+                            label: 'Auto',
+                            icon: Icons.brightness_auto_rounded,
+                          ),
+                        ],
+                        selected: _themeController.mode,
+                        onChanged: (m) => _themeController.setMode(m),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                // Amiri font / Qur'an text / mushaf data / frame image
+                // attribution and the open-source licenses page.
+                _sectionCard(
+                  theme,
+                  isDark,
+                  icon: Icons.info_rounded,
+                  title: 'About',
+                  children: [
+                    Material(
+                      color: fieldFill,
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const CreditsScreen(),
+                            ),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: _kGreen.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.favorite_rounded,
+                                  size: 18,
+                                  color: _kGreen,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Credits & Licenses',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.textTheme.bodyLarge?.color,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: theme.textTheme.bodyMedium?.color
+                                    ?.withValues(alpha: 0.4),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 24),
         ],
       ),
     );
   }
 
   Widget _sectionCard(
-    ThemeData theme, {
+    ThemeData theme,
+    bool isDark, {
+    required IconData icon,
     required String title,
     required List<Widget> children,
   }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: theme.cardColor,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: _kGreen.withValues(alpha: isDark ? 0.18 : 0.10),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: _kGreen.withValues(alpha: isDark ? 0.10 : 0.07),
+            blurRadius: 18,
+            spreadRadius: 1,
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-              color: theme.textTheme.bodyLarge?.color,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  gradient: _brandGradient,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _kGreen.withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Icon(icon, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                title,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 17,
+                  color: theme.textTheme.bodyLarge?.color,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
           ...children,
         ],
       ),
@@ -819,21 +1277,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _label(ThemeData theme, String text, {String? subtitle}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            text,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-              color: theme.textTheme.bodyLarge?.color,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 3.5,
+                height: 13,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [_kGreen, _kGreen2],
+                  ),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    color: theme.textTheme.bodyLarge?.color,
+                  ),
+                ),
+              ),
+            ],
           ),
           if (subtitle != null)
             Padding(
-              padding: const EdgeInsets.only(top: 2),
+              padding: const EdgeInsets.only(top: 3, left: 11.5),
               child: Text(
                 subtitle,
                 style: TextStyle(
@@ -850,34 +1327,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   InputDecoration _fieldDecoration(bool isDark) {
+    OutlineInputBorder b(Color c, [double w = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: c, width: w),
+    );
     return InputDecoration(
       filled: true,
       fillColor: isDark
           ? Colors.white.withValues(alpha: 0.06)
           : const Color(0xFFF4F6F8),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: b(Colors.transparent),
+      enabledBorder: b(Colors.transparent),
+      focusedBorder: b(_kGreen.withValues(alpha: 0.5), 1.5),
     );
   }
 
   Widget _adjustmentRow(ThemeData theme, bool isDark, String prayer) {
     final minutes = _adjustments[prayer] ?? 0;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Expanded(
             child: Text(
               _prayerLabel(prayer),
-              style: TextStyle(color: theme.textTheme.bodyLarge?.color),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: theme.textTheme.bodyLarge?.color,
+              ),
             ),
           ),
           _stepperRow(
             theme,
             isDark,
+            highlight: minutes != 0,
             label: '${minutes > 0 ? '+' : ''}$minutes min',
             onDecrement: minutes > -_maxAdjustmentMinutes
                 ? () => setState(() => _adjustments[prayer] = minutes - 1)
@@ -897,24 +1381,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String label,
     required VoidCallback? onDecrement,
     required VoidCallback? onIncrement,
+    bool highlight = false,
+    double width = 68,
   }) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _stepperButton(Icons.remove_rounded, onDecrement, isDark),
-        SizedBox(
-          width: 72,
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: theme.textTheme.bodyLarge?.color,
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: highlight
+              ? _kGreen.withValues(alpha: 0.5)
+              : _kGreen.withValues(alpha: isDark ? 0.2 : 0.12),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _stepperButton(Icons.remove_rounded, onDecrement, isDark),
+          SizedBox(
+            width: width,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.ltr,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: highlight ? _kGreen : theme.textTheme.bodyLarge?.color,
+              ),
             ),
           ),
-        ),
-        _stepperButton(Icons.add_rounded, onIncrement, isDark),
-      ],
+          _stepperButton(Icons.add_rounded, onIncrement, isDark),
+        ],
+      ),
     );
   }
 
@@ -929,19 +1429,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             }
           : null,
       child: Container(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(7),
         decoration: BoxDecoration(
           color: enabled
-              ? primaryGreen.withValues(alpha: isDark ? 0.18 : 0.1)
-              : (isDark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : Colors.grey.shade100),
+              ? _kGreen.withValues(alpha: isDark ? 0.18 : 0.10)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Icon(
           icon,
           size: 18,
-          color: enabled ? primaryGreen : Colors.grey,
+          color: enabled ? _kGreen : Colors.grey.withValues(alpha: 0.5),
         ),
       ),
     );

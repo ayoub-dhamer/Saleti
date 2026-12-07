@@ -83,6 +83,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
   static const Color secondaryGreen = Color(0xFF4FC3A1);
 
+  static const LinearGradient _brandGradient = LinearGradient(
+    colors: [primaryGreen, secondaryGreen],
+  );
+
   int get _firstPage {
     if (widget.readingMode == ReadingMode.free) {
       return 1;
@@ -334,6 +338,74 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     }
   }
 
+  Future<bool> _confirm({
+    required IconData icon,
+    required String title,
+    required String message,
+    String confirmLabel = 'Yes',
+  }) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final t = Theme.of(dialogContext);
+        return AlertDialog(
+          backgroundColor: t.cardColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          icon: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: primaryGreen.withValues(alpha: 0.12),
+            ),
+            child: Icon(icon, color: primaryGreen, size: 28),
+          ),
+          title: Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: t.textTheme.bodyLarge?.color,
+            ),
+          ),
+          content: Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              height: 1.4,
+              color: t.textTheme.bodyMedium?.color?.withValues(alpha: 0.7),
+            ),
+          ),
+          actionsAlignment: MainAxisAlignment.center,
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(
+                confirmLabel,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    return ok == true;
+  }
+
   Future<void> _loadBookmarks() async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -516,194 +588,202 @@ class _MushafPageScreenState extends State<MushafPageScreen>
   AppBar _buildAppBar() {
     return AppBar(
       elevation: 0,
-
+      scrolledUnderElevation: 0,
       centerTitle: true,
-
       backgroundColor: Colors.transparent,
-
+      foregroundColor: Colors.white,
+      iconTheme: const IconThemeData(color: Colors.white),
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       title: const Text(
         'Al-Qur\'an',
-
         style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
       ),
-
+      // same horizontal gradient as the header, so they blend
       flexibleSpace: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [primaryGreen, secondaryGreen],
-
-            begin: Alignment.topLeft,
-
-            end: Alignment.bottomRight,
-          ),
-        ),
+        decoration: const BoxDecoration(gradient: _brandGradient),
       ),
     );
   }
 
   Widget _buildSecondHeader() {
     final isBookmarked = _bookmarkedPages.contains(_currentPage);
+    final surahName = _getSurahNameFromPage(_currentPage);
+
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
 
     return Container(
       width: double.infinity,
-
-      padding: const EdgeInsets.fromLTRB(15, 20, 15, 18),
-
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
-
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
-
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-
-                  children: [
-                    const SizedBox(height: 6),
-
-                    const Text(
-                      'Swipe to flip pages',
-
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                  ],
-                ),
-              ),
-
-              IconButton(
-                onPressed: () => _toggleLectureMode(true),
-
-                icon: const Icon(
-                  Icons.fullscreen,
-
-                  color: Colors.white,
-
-                  size: 28,
-                ),
-
-                tooltip: 'Full Screen',
-              ),
-
-              const SizedBox(width: 8),
-
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-
-                  child: ScaleTransition(scale: anim, child: child),
-                ),
-
-                child: Container(
-                  key: ValueKey(_currentPage),
-
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-
-                    vertical: 8,
-                  ),
-
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
-
-                    borderRadius: BorderRadius.circular(30),
-
-                    border: Border.all(color: Colors.white24),
-                  ),
-
-                  child: Text(
-                    '$_currentPage / 604',
-
-                    style: const TextStyle(
-                      color: Colors.white,
-
-                      fontWeight: FontWeight.w600,
-
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 12),
-
-              GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-
-                  _toggleBookmark(_currentPage);
-                },
-
-                child: TweenAnimationBuilder<double>(
-                  key: ValueKey(isBookmarked),
-
-                  tween: Tween(begin: 0.7, end: 1.0),
-
-                  duration: const Duration(milliseconds: 280),
-
-                  curve: Curves.elasticOut,
-
-                  builder: (context, scale, child) =>
-                      Transform.scale(scale: scale, child: child),
-
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-
-                      vertical: 10,
-                    ),
-
-                    decoration: BoxDecoration(
-                      color: isBookmarked
-                          ? Colors.amber.shade400
-                          : Colors.white.withValues(alpha: 0.2),
-
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-
-                    child: Row(
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(130, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(110, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 14, 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          isBookmarked
-                              ? Icons.bookmark
-                              : Icons.bookmark_outline,
-
-                          size: 18,
-
-                          color: isBookmarked ? Colors.black : Colors.white,
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          transitionBuilder: (child, anim) =>
+                              FadeTransition(opacity: anim, child: child),
+                          child: Text(
+                            surahName,
+                            key: ValueKey(surahName),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              height: 1.2,
+                            ),
+                          ),
                         ),
-
-                        const SizedBox(width: 6),
-
-                        Text(
-                          isBookmarked ? 'Saved' : 'Save',
-
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-
-                            fontSize: 13,
-
-                            color: isBookmarked ? Colors.black : Colors.white,
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.auto_stories_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Page $_currentPage / 604',
+                                textDirection: TextDirection.ltr,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  IconAction(
+                    label: 'Full screen',
+                    onTap: () => _toggleLectureMode(true),
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white30),
+                      ),
+                      child: const Icon(
+                        Icons.fullscreen_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _toggleBookmark(_currentPage);
+                    },
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey(isBookmarked),
+                      tween: Tween(begin: 0.8, end: 1.0),
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.elasticOut,
+                      builder: (context, scale, child) =>
+                          Transform.scale(scale: scale, child: child),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isBookmarked
+                              ? Colors.amber.shade400
+                              : Colors.white.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(30),
+                          border: Border.all(
+                            color: isBookmarked
+                                ? Colors.transparent
+                                : Colors.white30,
+                          ),
+                          boxShadow: isBookmarked
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.amber.withValues(alpha: 0.4),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isBookmarked
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_outline_rounded,
+                              size: 18,
+                              color: isBookmarked ? Colors.black : Colors.white,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              isBookmarked ? 'Saved' : 'Save',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: isBookmarked
+                                    ? Colors.black
+                                    : Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-
-          const SizedBox(height: 14),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -824,17 +904,74 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     if (_pageController == null || !MushafDataService().isLoaded) {
       return Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
-
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
-
-            children: const [
-              Icon(Icons.menu_book_rounded, size: 48, color: primaryGreen),
-
-              SizedBox(height: 16),
-
-              CircularProgressIndicator(color: primaryGreen),
+            children: [
+              SizedBox(
+                width: 130,
+                height: 130,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 130,
+                      height: 130,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: primaryGreen.withValues(alpha: 0.06),
+                      ),
+                    ),
+                    Container(
+                      width: 92,
+                      height: 92,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: primaryGreen.withValues(alpha: 0.10),
+                      ),
+                    ),
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: _brandGradient,
+                        boxShadow: [
+                          BoxShadow(
+                            color: primaryGreen.withValues(alpha: 0.35),
+                            blurRadius: 16,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.menu_book_rounded,
+                        color: Colors.white,
+                        size: 30,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              const SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(
+                  color: primaryGreen,
+                  strokeWidth: 3,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Opening the Mushaf...',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: theme.textTheme.bodyMedium?.color?.withValues(
+                    alpha: 0.6,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -918,90 +1055,69 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           if (_isLectureMode)
             Positioned(
               top: MediaQuery.of(context).padding.top + 8,
-
               left: 12,
-
               right: 12,
-
               child: Row(
                 children: [
                   IconAction(
                     label: 'Exit full screen',
-
                     onTap: () => _toggleLectureMode(false),
-
                     child: Container(
-                      padding: const EdgeInsets.all(8),
-
+                      padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
                         color: isDarkMode ? Colors.black54 : Colors.white70,
-
                         shape: BoxShape.circle,
-
                         border: Border.all(
                           color: isDarkMode ? Colors.white24 : Colors.black12,
-
-                          width: 1,
                         ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.12),
+                            blurRadius: 8,
+                          ),
+                        ],
                       ),
-
                       child: Icon(
-                        Icons.close,
-
+                        Icons.fullscreen_exit_rounded,
                         color: isDarkMode ? Colors.white : Colors.black,
-
                         size: 22,
                       ),
                     ),
                   ),
-
                   const Spacer(),
-
                   if (widget.readingMode == ReadingMode.khatm) ...[
                     _buildKhatmPaceIndicator(
                       BoxDecoration(
                         color: isDarkMode
                             ? Colors.white.withValues(alpha: 0.18)
                             : Colors.black.withValues(alpha: 0.08),
-
                         borderRadius: BorderRadius.circular(20),
-
                         border: Border.all(
                           color: isDarkMode ? Colors.white24 : Colors.black12,
                         ),
                       ),
                     ),
-
                     const SizedBox(width: 8),
                   ],
-
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-
                       vertical: 6,
                     ),
-
                     decoration: BoxDecoration(
                       color: isDarkMode ? Colors.black54 : Colors.white70,
-
                       borderRadius: BorderRadius.circular(20),
-
                       border: Border.all(
                         color: isDarkMode ? Colors.white24 : Colors.black12,
                       ),
                     ),
-
                     child: Text(
                       '$_currentPage / 604',
-
+                      textDirection: TextDirection.ltr,
                       style: TextStyle(
                         color: isDarkMode ? Colors.white : Colors.black,
-
-                        fontWeight: FontWeight.w600,
-
+                        fontWeight: FontWeight.w700,
                         fontSize: 12,
-
                         decoration: TextDecoration.none,
                       ),
                     ),
@@ -1025,45 +1141,12 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   label: 'Restart Cycle',
 
                   onTap: () async {
-                    final confirm = await showDialog<bool>(
-                      context: context,
-                      builder: (dialogContext) {
-                        final dialogTheme = Theme.of(dialogContext);
-                        return AlertDialog(
-                          backgroundColor: dialogTheme.cardColor,
-                          title: Text(
-                            'Finish Cycle?',
-                            style: TextStyle(
-                              color: dialogTheme.textTheme.bodyLarge?.color,
-                            ),
-                          ),
-                          content: Text(
-                            'You have reached the last page. Do you want to finish this cycle and go back to page 1?',
-                            style: TextStyle(
-                              color: dialogTheme.textTheme.bodyMedium?.color
-                                  ?.withValues(alpha: 0.7),
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.pop(dialogContext, false),
-                              child: const Text('Cancel'),
-                            ),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: primaryGreen,
-                              ),
-                              onPressed: () =>
-                                  Navigator.pop(dialogContext, true),
-                              child: const Text(
-                                'Yes',
-                                style: TextStyle(color: Colors.white),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
+                    final confirm = await _confirm(
+                      icon: Icons.refresh_rounded,
+                      title: 'Finish Cycle?',
+                      message:
+                          'You have reached the last page. Do you want to finish this cycle and go back to page 1?',
+                      confirmLabel: 'Yes, finish',
                     );
 
                     if (confirm == true) {
@@ -1130,46 +1213,12 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                       child: _AnimatedActionButton(
                         label: 'Count Recitation',
                         onTap: () async {
-                          final confirm = await showDialog<bool>(
-                            context: context,
-                            builder: (dialogContext) {
-                              final theme = Theme.of(dialogContext);
-                              return AlertDialog(
-                                backgroundColor: theme.cardColor,
-                                title: Text(
-                                  'Mark Surah Completed?',
-                                  style: TextStyle(
-                                    color: theme.textTheme.bodyLarge?.color,
-                                  ),
-                                ),
-                                content: Text(
-                                  'You reached the end of ${widget.surahGoal!.surahName}. '
-                                  'Do you want to count this recitation toward your goal?',
-                                  style: TextStyle(
-                                    color: theme.textTheme.bodyMedium?.color
-                                        ?.withValues(alpha: 0.7),
-                                  ),
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(dialogContext, false),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: primaryGreen,
-                                    ),
-                                    onPressed: () =>
-                                        Navigator.pop(dialogContext, true),
-                                    child: const Text(
-                                      'Yes',
-                                      style: TextStyle(color: Colors.white),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
+                          final confirm = await _confirm(
+                            icon: Icons.check_circle_outline_rounded,
+                            title: 'Mark Surah Completed?',
+                            message:
+                                'You reached the end of ${widget.surahGoal!.surahName}. Do you want to count this recitation toward your goal?',
+                            confirmLabel: 'Count it',
                           );
 
                           if (confirm == true) {
@@ -1232,11 +1281,9 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     final bool isKhatm = widget.readingMode == ReadingMode.khatm;
 
     final badgeDecoration = BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.18),
-
-      borderRadius: BorderRadius.circular(5),
-
-      border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 1),
+      color: Colors.white.withValues(alpha: 0.20),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.30), width: 1),
     );
 
     final Widget infoRow = Row(
@@ -1404,25 +1451,54 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           )
         : SizedBox(height: 24, child: infoRow);
 
+    const radius = BorderRadius.only(
+      topLeft: Radius.circular(20),
+      topRight: Radius.circular(20),
+    );
+
     return Container(
-      height:
-          64, //  CHANGED: reverted — footer size no longer changes for Khatm mode
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-      ), //  CHANGED: reverted — no vertical padding, matches original
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF1FA45B), Color(0xFF4FC3A1)],
-        ),
-
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(18),
-
-          topRight: Radius.circular(18),
+      height: 64,
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.35),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Center(child: content),
+              ),
+            ),
+            // thin reading-progress line; grows from the right like the pages
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 3,
+              child: ColoredBox(
+                color: Colors.white.withValues(alpha: 0.15),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: (_currentPage / 604).clamp(0.0, 1.0),
+                    child: const ColoredBox(color: Colors.white70),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-
-      child: content,
     );
   }
 
@@ -1614,50 +1690,37 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
   Widget _compactProgressBar({
     required int current,
-
     required int total,
-
     bool dimmed = false,
   }) {
     final progress = total == 0 ? 0.0 : (current / total).clamp(0.0, 1.0);
 
     return SizedBox(
-      width: 42,
-
-      height: 8,
-
+      width: 46,
+      height: 12,
       child: Stack(
         alignment: Alignment.center,
-
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-
+            borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: progress,
-
               backgroundColor: Colors.white24,
-
               valueColor: AlwaysStoppedAnimation<Color>(
                 progress == 1
                     ? Colors.amber
                     : (dimmed ? Colors.white38 : Colors.white),
               ),
-
-              minHeight: 8,
+              minHeight: 12,
             ),
           ),
-
           Text(
             '$current/$total',
-
+            textDirection: TextDirection.ltr,
             style: const TextStyle(
-              fontSize: 6.5,
-
+              fontSize: 7,
               fontWeight: FontWeight.bold,
-
-              color: Colors.black,
-
+              color: Color(0xFF0B3D22),
               height: 1,
             ),
           ),
@@ -1773,80 +1836,67 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
 class _AnimatedActionButton extends StatelessWidget {
   final String label;
-
+  final IconData icon;
   final VoidCallback onTap;
 
-  const _AnimatedActionButton({required this.label, required this.onTap});
+  const _AnimatedActionButton({
+    required this.label,
+    required this.onTap,
+    this.icon = Icons.check_rounded,
+  });
 
   static const Color primaryGreen = Color(0xFF1FA45B);
-
   static const Color secondaryGreen = Color(0xFF4FC3A1);
 
   @override
   Widget build(BuildContext context) {
-    final effectiveRadius = BorderRadius.circular(8);
+    final radius = BorderRadius.circular(20);
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-
-      duration: const Duration(milliseconds: 150),
-
+      duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
-
       builder: (context, t, child) => Transform.translate(
         offset: Offset(0, (1 - t) * 12),
-
         child: Opacity(opacity: t.clamp(0, 1), child: child),
       ),
-
       child: Container(
         decoration: BoxDecoration(
           gradient: const LinearGradient(
             colors: [primaryGreen, secondaryGreen],
           ),
-
-          borderRadius: effectiveRadius,
-
+          borderRadius: radius,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
           boxShadow: [
             BoxShadow(
-              color: primaryGreen.withValues(alpha: 0.35),
-
-              blurRadius: 8,
-
+              color: primaryGreen.withValues(alpha: 0.4),
+              blurRadius: 12,
               offset: const Offset(0, 4),
             ),
           ],
         ),
-
         child: Material(
           color: Colors.transparent,
-
-          borderRadius: effectiveRadius,
-
+          borderRadius: radius,
           child: InkWell(
-            borderRadius: effectiveRadius,
-
+            borderRadius: radius,
             onTap: onTap,
-
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-
-              child: Center(
-                widthFactor: 1.0,
-
-                heightFactor: 1.0,
-
-                child: Text(
-                  label,
-
-                  style: const TextStyle(
-                    color: Colors.white,
-
-                    fontSize: 11,
-
-                    fontWeight: FontWeight.bold,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 15, color: Colors.white),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),

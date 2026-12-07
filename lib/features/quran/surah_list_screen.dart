@@ -19,9 +19,22 @@ class _SurahListScreenState extends State<SurahListScreen> {
   static const Color primaryGreen = Color(0xFF1FA45B);
   static const Color secondaryGreen = Color(0xFF4FC3A1);
 
+  static const LinearGradient _brandGradient = LinearGradient(
+    colors: [primaryGreen, secondaryGreen],
+  );
+
+  final FocusNode _searchFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _searchFocus.addListener(() => setState(() {}));
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -29,12 +42,15 @@ class _SurahListScreenState extends State<SurahListScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final q = _query.trim().toLowerCase();
 
     final surahs = List.generate(114, (i) => i + 1)
         .where(
           (s) =>
-              getSurahName(s).toLowerCase().contains(_query.toLowerCase()) ||
-              getSurahNameArabic(s).contains(_query),
+              q.isEmpty ||
+              getSurahName(s).toLowerCase().contains(q) ||
+              getSurahNameArabic(s).contains(_query.trim()) ||
+              '$s' == q,
         )
         .toList();
 
@@ -42,16 +58,15 @@ class _SurahListScreenState extends State<SurahListScreen> {
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         elevation: 0,
-        backgroundColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         centerTitle: true,
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        // same horizontal gradient as the header, so they blend
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [primaryGreen, secondaryGreen],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: _brandGradient),
         ),
         title: const Text(
           'Surahs',
@@ -73,58 +88,140 @@ class _SurahListScreenState extends State<SurahListScreen> {
   }
 
   Widget _header(int resultCount) {
+    final subtitle = _query.isEmpty
+        ? 'All 114 surahs  ·  tap to jump to the page'
+        : '$resultCount ${resultCount == 1 ? 'result' : 'results'}';
+
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(15, 16, 15, 22),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Browse the Qur\'an',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _query.isEmpty
-                ? 'All 114 surahs, tap to jump right to the page'
-                : '$resultCount ${resultCount == 1 ? 'result' : 'results'}',
-            style: const TextStyle(color: Colors.white70),
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Browse the Qur\'an',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            subtitle,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white30),
+                    ),
+                    child: const Icon(
+                      Icons.menu_book_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _searchBox(ThemeData theme, bool isDark) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+    final focused = _searchFocus.hasFocus;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: focused
+              ? primaryGreen.withValues(alpha: 0.6)
+              : primaryGreen.withValues(alpha: isDark ? 0.2 : 0.12),
+          width: focused ? 1.5 : 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: focused
+                ? primaryGreen.withValues(alpha: 0.18)
+                : Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+            blurRadius: focused ? 14 : 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.search,
-            color: theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.4),
-          ),
+          const Icon(Icons.search_rounded, color: primaryGreen),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
               controller: _searchController,
+              focusNode: _searchFocus,
+              cursorColor: primaryGreen,
               onChanged: (v) => setState(() => _query = v),
-              style: TextStyle(color: theme.textTheme.bodyLarge?.color),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: theme.textTheme.bodyLarge?.color,
+              ),
               decoration: InputDecoration(
-                hintText: 'Search Surah...',
+                hintText: 'Search by name or number',
                 hintStyle: TextStyle(
                   color: theme.textTheme.bodyMedium?.color?.withValues(
                     alpha: 0.4,
@@ -132,7 +229,7 @@ class _SurahListScreenState extends State<SurahListScreen> {
                 ),
                 border: InputBorder.none,
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                contentPadding: const EdgeInsets.symmetric(vertical: 15),
               ),
             ),
           ),
@@ -145,19 +242,15 @@ class _SurahListScreenState extends State<SurahListScreen> {
                 setState(() => _query = '');
               },
               child: Container(
-                padding: const EdgeInsets.all(4),
+                padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : Colors.grey.shade100,
+                  color: primaryGreen.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  Icons.close,
+                child: const Icon(
+                  Icons.close_rounded,
                   size: 16,
-                  color: theme.textTheme.bodyMedium?.color?.withValues(
-                    alpha: 0.6,
-                  ),
+                  color: primaryGreen,
                 ),
               ),
             ),
@@ -168,40 +261,96 @@ class _SurahListScreenState extends State<SurahListScreen> {
 
   Widget _emptyState(ThemeData theme) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: primaryGreen.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.search_off_rounded,
-                size: 44,
-                color: primaryGreen.withValues(alpha: 0.5),
+            SizedBox(
+              width: 150,
+              height: 150,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 150,
+                    height: 150,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: primaryGreen.withValues(alpha: 0.05),
+                    ),
+                  ),
+                  Container(
+                    width: 110,
+                    height: 110,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: primaryGreen.withValues(alpha: 0.09),
+                    ),
+                  ),
+                  Container(
+                    width: 74,
+                    height: 74,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: _brandGradient,
+                      boxShadow: [
+                        BoxShadow(
+                          color: primaryGreen.withValues(alpha: 0.35),
+                          blurRadius: 16,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.search_off_rounded,
+                      color: Colors.white,
+                      size: 34,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 22),
             Text(
               'No matching surahs',
               style: TextStyle(
-                fontSize: 15,
+                fontSize: 18,
                 fontWeight: FontWeight.bold,
                 color: theme.textTheme.bodyLarge?.color,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
-              'Try a different name or spelling.',
+              'Try a different name, spelling or number.',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 color: theme.textTheme.bodyMedium?.color?.withValues(
-                  alpha: 0.5,
+                  alpha: 0.55,
                 ),
-                fontSize: 12.5,
+                fontSize: 13.5,
+              ),
+            ),
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                _searchController.clear();
+                setState(() => _query = '');
+              },
+              icon: const Icon(Icons.close_rounded, size: 18),
+              label: const Text(
+                'Clear search',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: primaryGreen,
+                side: BorderSide(color: primaryGreen.withValues(alpha: 0.5)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                shape: const StadiumBorder(),
               ),
             ),
           ],
@@ -212,17 +361,14 @@ class _SurahListScreenState extends State<SurahListScreen> {
 
   Widget _surahListView(List<int> surahs, ThemeData theme, bool isDark) {
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       itemCount: surahs.length,
       itemBuilder: (context, index) {
         final surah = surahs[index];
 
         final startPage = surahStartPages[surah] ?? 1;
-        // FIXED (bug #9): this used to be `nextSurahStart - 1`, which is
-        // wrong whenever a surah ends on the same page the next one starts
-        // on (16 short surahs near the end of the mushaf, e.g. 82, 86, 91,
-        // 93, 95, 97 ...): the end came out *before* the start, so the card
-        // read "0 Pages". surahEndPages already holds the real last page.
+        // surahEndPages holds the real last page (a surah can end on the
+        // page the next one starts on, so `nextStart - 1` was wrong).
         final endPage = surahEndPages[surah] ?? startPage;
         final pagesCount = (endPage - startPage + 1).clamp(1, 604);
         final ayahCount = getVerseCount(surah);
@@ -260,103 +406,172 @@ class _SurahListScreenState extends State<SurahListScreen> {
     required ThemeData theme,
     required bool isDark,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          final int actualStartPage = surahStartPages[surah] ?? 1;
+    final muted = theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.6);
+    final isMakkah = getPlaceOfRevelation(surah).toLowerCase().contains('makk');
 
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => MushafPageScreen(
-                startPage: actualStartPage,
-                storageKey: 'last_jumped_page',
-              ),
-            ),
-          );
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: theme.cardColor,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: isDark ? 0.12 : 0.08),
+            blurRadius: 16,
+            spreadRadius: 1,
           ),
-          child: Row(
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            final int actualStartPage = surahStartPages[surah] ?? 1;
+
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => MushafPageScreen(
+                  startPage: actualStartPage,
+                  storageKey: 'last_jumped_page',
+                ),
+              ),
+            );
+          },
+          child: Stack(
             children: [
-              _surahNumberBadge(surah),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              // accent strip
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 5,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [primaryGreen, secondaryGreen],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
+                child: Row(
                   children: [
-                    Text.rich(
-                      TextSpan(
+                    _surahNumberBadge(surah),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          TextSpan(
-                            text: getSurahNameArabic(surah),
+                          Text(
+                            getSurahNameArabic(surah),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 20,
+                              fontSize: 21,
                               fontWeight: FontWeight.bold,
+                              height: 1.3,
                               color: theme.textTheme.bodyLarge?.color,
                             ),
                           ),
-                          TextSpan(
-                            text: ' - ${getSurahName(surah)}',
+                          Text(
+                            getSurahName(surah),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w600,
-                              color: theme.textTheme.bodyMedium?.color
-                                  ?.withValues(alpha: 0.55),
+                              color: muted,
                             ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              _miniBadge(
+                                Icons.format_list_numbered_rounded,
+                                '$ayat Ayat',
+                                isDark,
+                              ),
+                              _miniBadge(
+                                Icons.auto_stories_rounded,
+                                '$pages ${pages == 1 ? 'Page' : 'Pages'}',
+                                isDark,
+                              ),
+                              _miniBadge(
+                                isMakkah
+                                    ? Icons.mosque_rounded
+                                    : Icons.location_city_rounded,
+                                isMakkah ? 'Makkah' : 'Madinah',
+                                isDark,
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 6),
-                    Row(
+                    const SizedBox(width: 8),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        _miniBadge('$ayat Ayat', isDark),
-                        const SizedBox(width: 6),
-                        _miniBadge(
-                          '$pages ${pages == 1 ? 'Page' : 'Pages'}',
-                          isDark,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: primaryGreen.withValues(
+                              alpha: isDark ? 0.18 : 0.10,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                'PAGE',
+                                style: TextStyle(
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.8,
+                                  color: primaryGreen.withValues(alpha: 0.8),
+                                  height: 1,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '$startPage',
+                                textDirection: TextDirection.ltr,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                  color: primaryGreen,
+                                  height: 1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: muted?.withValues(alpha: 0.5),
                         ),
                       ],
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: primaryGreen.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.menu_book_rounded,
-                      size: 18,
-                      color: primaryGreen,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'page $startPage',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: primaryGreen,
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
@@ -365,37 +580,47 @@ class _SurahListScreenState extends State<SurahListScreen> {
     );
   }
 
-  Widget _miniBadge(String text, bool isDark) {
+  Widget _miniBadge(IconData icon, String text, bool isDark) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: isDark
             ? Colors.white.withValues(alpha: 0.06)
             : const Color(0xFFF4F6F8),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 10.5,
-          color: isDark ? Colors.white70 : Colors.grey.shade600,
-          fontWeight: FontWeight.w600,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 11.5, color: primaryGreen),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 10.5,
+              color: isDark ? Colors.white70 : Colors.grey.shade700,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _surahNumberBadge(int number) {
     return Container(
-      width: 50,
-      height: 50,
+      width: 52,
+      height: 52,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [primaryGreen, secondaryGreen],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(14),
+        gradient: _brandGradient,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Center(
         child: MediaQuery(
@@ -404,9 +629,11 @@ class _SurahListScreenState extends State<SurahListScreen> {
           ).copyWith(textScaler: const TextScaler.linear(1.0)),
           child: Text(
             number.toString(),
+            textDirection: TextDirection.ltr,
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
+              fontSize: 17,
             ),
           ),
         ),

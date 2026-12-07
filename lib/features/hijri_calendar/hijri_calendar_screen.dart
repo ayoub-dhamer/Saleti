@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:saleti/utils/religious_settings.dart';
+import 'package:flutter/services.dart';
+import 'package:saleti/widgets/icon_action.dart';
 
 class HijriCalendarScreen extends StatefulWidget {
   const HijriCalendarScreen({super.key});
@@ -25,6 +27,37 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
 
   static const Color primaryGreen = Color(0xFF1FA45B);
   static const Color secondaryGreen = Color(0xFF4FC3A1);
+
+  static const Color _purple = Color(0xFF6B4EE6);
+
+  static const LinearGradient _brandGradient = LinearGradient(
+    colors: [primaryGreen, secondaryGreen],
+  );
+
+  static const List<String> _months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  static const List<String> _weekdays = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
 
   @override
   void initState() {
@@ -79,159 +112,369 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      backgroundColor: theme
-          .scaffoldBackgroundColor, // CHANGED: was hardcoded Color(0xFFF4F6F8)
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        centerTitle: true,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        // same horizontal gradient as the header, so they blend
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [primaryGreen, secondaryGreen],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: _brandGradient),
         ),
         title: const Text(
           'Hijri Calendar',
           style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
       ),
-      body: Stack(
+      body: Column(
         children: [
-          Column(
-            children: [
-              _bigHeader(),
-              _infoCard(),
-              _calendarSection(theme),
-              _legend(theme),
-            ],
+          _bigHeader(),
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
+              child: Column(
+                children: [
+                  _infoCard(theme),
+                  const SizedBox(height: 14),
+                  _calendarSection(theme),
+                  _legend(theme),
+                ],
+              ),
+            ),
           ),
-          if (!_isViewingCurrentMonth) _jumpToTodayChip(),
         ],
       ),
     );
   }
 
-  // 🟢 BIG HEADER — unchanged, sits on the brand gradient regardless of theme
   Widget _bigHeader() {
-    final topPadding = MediaQuery.of(context).padding.top + kToolbarHeight;
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
+    final away = !_isViewingCurrentMonth;
 
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(20, topPadding + 12, 20, 26),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Explore Islamic dates',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: 4),
-          Text(
-            'Tap any date to view its Hijri equivalent',
-            style: TextStyle(color: Colors.white70, fontSize: 12),
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Explore Islamic dates',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Text(
+                            'Tap any date to view its Hijri equivalent',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: ScaleTransition(scale: anim, child: child),
+                    ),
+                    child: away
+                        ? IconAction(
+                            key: const ValueKey('today'),
+                            label: 'Jump to today',
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              _jumpToToday();
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(30),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.15),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.today_rounded,
+                                    color: primaryGreen,
+                                    size: 18,
+                                  ),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Today',
+                                    style: TextStyle(
+                                      color: primaryGreen,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : Container(
+                            key: const ValueKey('cal'),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white30),
+                            ),
+                            child: const Icon(
+                              Icons.calendar_month_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   // 💜 Info Card — deliberately unchanged, this purple card is a brand accent
   // color independent of theme, same treatment as the green gradient header.
-  Widget _infoCard() {
+  Widget _infoCard(ThemeData theme) {
     final holiday = _selectedDay != null ? _holidayName(_selectedDay!) : null;
+    final greg = _selectedDay ?? DateTime.now();
+    final gregText =
+        '${_weekdays[greg.weekday - 1]}, ${greg.day} ${_months[greg.month - 1]} ${greg.year}';
 
-    return Container(
-      transform: Matrix4.translationValues(0, -26, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey('${_selectedHijri.hDay}-${_selectedHijri.hMonth}'),
-        tween: Tween(begin: 0.94, end: 1),
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('${_selectedHijri.hDay}-${_selectedHijri.hMonth}'),
+      tween: Tween(begin: 0.96, end: 1),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: AnimatedSize(
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeOutCubic,
-        builder: (context, scale, child) =>
-            Transform.scale(scale: scale, child: child),
-        child: AnimatedSize(
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF6B4EE6), Color(0xFF8B6FF0)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF6B4EE6).withValues(alpha: 0.35),
-                  blurRadius: 16,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [_purple, Color(0xFF8B6FF0)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: [
+              BoxShadow(
+                color: _purple.withValues(alpha: 0.35),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(26),
+            child: Stack(
               children: [
-                Text(
-                  "${_selectedHijri.hDay} ${_selectedHijri.longMonthName} ${_selectedHijri.hYear} AH",
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                if (holiday != null && holiday.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(
-                        color: Colors.amber.withValues(alpha: 0.4),
+                Positioned(right: -26, top: -40, child: circle(120, 0.08)),
+                Positioned(left: -20, bottom: -44, child: circle(100, 0.06)),
+                Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 68,
+                            height: 68,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Text(
+                              '${_selectedHijri.hDay}',
+                              textDirection: TextDirection.ltr,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 30,
+                                fontWeight: FontWeight.bold,
+                                height: 1,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _selectedHijri.longMonthName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.2,
+                                  ),
+                                ),
+                                Text(
+                                  '${_selectedHijri.hYear} AH',
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.event_rounded,
+                                      size: 13,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.75,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        gregText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.8,
+                                          ),
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.star_rounded,
-                          color: Colors.amber,
-                          size: 14,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          holiday,
-                          style: const TextStyle(
-                            color: Colors.amber,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
+                      if (holiday != null && holiday.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.amber.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                color: Colors.amber,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  holiday,
+                                  style: const TextStyle(
+                                    color: Colors.amber,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ],
             ),
           ),
@@ -245,167 +488,164 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final bodyTextColor = theme.textTheme.bodyLarge?.color ?? Colors.black87;
 
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(
+          color: primaryGreen.withValues(alpha: isDark ? 0.18 : 0.10),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: isDark ? 0.10 : 0.07),
+            blurRadius: 18,
+            spreadRadius: 1,
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: TableCalendar(
+        firstDay: _firstDay,
+        lastDay: _lastDay,
+        focusedDay: _focusedDay,
+        calendarFormat: CalendarFormat.month,
+        startingDayOfWeek: StartingDayOfWeek.saturday,
+        rowHeight: 54,
+        daysOfWeekHeight: 28,
+        selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+
+        onDaySelected: (selectedDay, focusedDay) {
+          HapticFeedback.selectionClick();
+          setState(() {
+            _selectedDay = selectedDay;
+            _focusedDay = focusedDay;
+            _selectedHijri = ReligiousSettings.hijriForDate(selectedDay);
+          });
+        },
+
+        onPageChanged: (focusedDay) {
+          setState(() => _focusedDay = focusedDay);
+        },
+
+        // TableCalendar's own default text style is black, which would be
+        // invisible on a dark card.
+        calendarStyle: CalendarStyle(
+          defaultTextStyle: TextStyle(color: bodyTextColor),
+          weekendTextStyle: TextStyle(color: bodyTextColor),
+          outsideTextStyle: TextStyle(
+            color: bodyTextColor.withValues(alpha: 0.3),
+          ),
+        ),
+
+        daysOfWeekStyle: DaysOfWeekStyle(
           decoration: BoxDecoration(
-            color: theme.cardColor, // CHANGED: was hardcoded Colors.white
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ), // CHANGED
-            ],
+            color: primaryGreen.withValues(alpha: isDark ? 0.12 : 0.07),
+            borderRadius: BorderRadius.circular(10),
           ),
-          child: TableCalendar(
-            firstDay: _firstDay,
-            lastDay: _lastDay,
-            focusedDay: _focusedDay,
-            calendarFormat: CalendarFormat.month,
-            startingDayOfWeek: StartingDayOfWeek.saturday,
-            selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+          weekdayStyle: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 12,
+            color: bodyTextColor.withValues(alpha: 0.75),
+          ),
+          weekendStyle: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 12,
+            color: Colors.deepPurple.shade300,
+          ),
+        ),
 
-            onDaySelected: (selectedDay, focusedDay) {
-              setState(() {
-                _selectedDay = selectedDay;
-                _focusedDay = focusedDay;
-                _selectedHijri = ReligiousSettings.hijriForDate(selectedDay);
-              });
-            },
+        headerStyle: HeaderStyle(
+          formatButtonVisible: false,
+          titleCentered: true,
+          headerPadding: const EdgeInsets.symmetric(vertical: 10),
+          leftChevronPadding: EdgeInsets.zero,
+          rightChevronPadding: EdgeInsets.zero,
+          leftChevronMargin: const EdgeInsets.only(left: 6),
+          rightChevronMargin: const EdgeInsets.only(right: 6),
+          leftChevronIcon: _chevron(Icons.chevron_left_rounded),
+          rightChevronIcon: _chevron(Icons.chevron_right_rounded),
+        ),
 
-            onPageChanged: (focusedDay) {
-              setState(() => _focusedDay = focusedDay);
-            },
+        calendarBuilders: CalendarBuilders(
+          headerTitleBuilder: (context, day) {
+            final first = ReligiousSettings.hijriForDate(
+              DateTime(day.year, day.month, 1),
+            );
+            final last = ReligiousSettings.hijriForDate(
+              DateTime(day.year, day.month + 1, 0),
+            );
+            final String hijriText;
+            if (first.hMonth == last.hMonth) {
+              hijriText = '${first.longMonthName} ${first.hYear}';
+            } else if (first.hYear == last.hYear) {
+              hijriText =
+                  '${first.longMonthName} – ${last.longMonthName} ${last.hYear}';
+            } else {
+              hijriText =
+                  '${first.longMonthName} ${first.hYear} – ${last.longMonthName} ${last.hYear}';
+            }
 
-            // ADD: TableCalendar's own defaultTextStyle otherwise defaults to
-            // black text, which would be invisible on a dark card.
-            calendarStyle: CalendarStyle(
-              defaultTextStyle: TextStyle(color: bodyTextColor),
-              weekendTextStyle: TextStyle(color: bodyTextColor),
-              outsideTextStyle: TextStyle(
-                color: bodyTextColor.withValues(alpha: 0.3),
-              ),
-            ),
-
-            daysOfWeekStyle: DaysOfWeekStyle(
-              weekdayStyle: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                color: bodyTextColor.withValues(alpha: 0.8),
-              ), // CHANGED
-              weekendStyle: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                color: Colors.deepPurple.shade300,
-              ),
-            ),
-
-            headerStyle: HeaderStyle(
-              formatButtonVisible: false,
-              titleCentered: true,
-              titleTextStyle: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: bodyTextColor,
-              ), // CHANGED
-              leftChevronIcon: Icon(
-                Icons.chevron_left_rounded,
-                color: bodyTextColor.withValues(alpha: 0.7),
-              ), // CHANGED
-              rightChevronIcon: Icon(
-                Icons.chevron_right_rounded,
-                color: bodyTextColor.withValues(alpha: 0.7),
-              ), // CHANGED
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : Colors.grey.shade100,
-                    width: 1,
-                  ), // CHANGED
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${_months[day.month - 1]} ${day.year}',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: bodyTextColor,
+                  ),
                 ),
-              ),
-            ),
-
-            calendarBuilders: CalendarBuilders(
-              defaultBuilder: (context, day, _) =>
-                  _dayTile(context, day, isDark, bodyTextColor),
-              todayBuilder: _todayTile,
-              selectedBuilder: _selectedTile,
-            ),
-          ),
+                const SizedBox(height: 2),
+                Text(
+                  hijriText,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: primaryGreen,
+                  ),
+                ),
+              ],
+            );
+          },
+          defaultBuilder: (context, day, _) =>
+              _dayTile(context, day, isDark, bodyTextColor),
+          todayBuilder: _todayTile,
+          selectedBuilder: _selectedTile,
         ),
       ),
     );
   }
 
-  // 🟢 Floating "Jump to Today" chip — unchanged, brand-colored regardless of theme
-  Widget _jumpToTodayChip() {
-    return Positioned(
-      bottom: 90,
-      right: 24,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutBack,
-        builder: (context, t, child) => Transform.scale(scale: t, child: child),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: _jumpToToday,
-            borderRadius: BorderRadius.circular(30),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [primaryGreen, secondaryGreen],
-                ),
-                borderRadius: BorderRadius.circular(30),
-                boxShadow: [
-                  BoxShadow(
-                    color: primaryGreen.withValues(alpha: 0.35),
-                    blurRadius: 12,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.today_rounded, color: Colors.white, size: 16),
-                  SizedBox(width: 6),
-                  Text(
-                    'Today',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+  Widget _chevron(IconData icon) {
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: primaryGreen.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
       ),
+      child: Icon(icon, color: primaryGreen, size: 22),
     );
   }
 
   // 🟦 Legend
   Widget _legend(ThemeData theme) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      padding: const EdgeInsets.only(top: 16),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 8,
         children: [
-          _legendPill(Colors.lightBlue, "Selected", theme),
-          _legendPill(Colors.lightGreen.shade400, "Holiday", theme),
-          _legendPill(Colors.deepPurpleAccent, "Today", theme),
+          _legendPill(Colors.lightBlue, 'Selected', theme),
+          _legendPill(Colors.lightGreen.shade400, 'Holiday', theme),
+          _legendPill(Colors.deepPurpleAccent, 'Today', theme),
         ],
       ),
     );
@@ -414,12 +654,11 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
   Widget _legendPill(Color color, String label, ThemeData theme) {
     final isDark = theme.brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
       decoration: BoxDecoration(
-        color: color.withValues(
-          alpha: isDark ? 0.2 : 0.12,
-        ), // CHANGED: slightly stronger tint for visibility on dark backgrounds
+        color: color.withValues(alpha: isDark ? 0.2 : 0.12),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -427,17 +666,21 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
           Container(
             width: 10,
             height: 10,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 4),
+              ],
+            ),
           ),
           const SizedBox(width: 8),
           Text(
             label,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w600,
-              // CHANGED: lightened text variant for holiday label in dark mode,
-              // since Colors.green.shade700 is a dark green that would be low
-              // contrast against a dark card background.
+              fontWeight: FontWeight.w700,
+              // the holiday green is too dark/light on one of the themes
               color: color == Colors.lightGreen.shade400
                   ? (isDark
                         ? Colors.lightGreen.shade300
@@ -461,14 +704,12 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
-      margin: const EdgeInsets.all(4),
+      margin: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: holiday
-            ? Colors.lightGreen.withValues(
-                alpha: isDark ? 0.22 : 0.15,
-              ) // CHANGED
+            ? Colors.lightGreen.withValues(alpha: isDark ? 0.22 : 0.15)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: holiday
             ? Border.all(color: Colors.lightGreen.shade300, width: 1.2)
             : null,
@@ -478,7 +719,7 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
         hijri,
         textColor: bodyTextColor,
         showHolidayDot: holiday,
-      ), // CHANGED: was implicit default black
+      ),
     );
   }
 
@@ -486,21 +727,29 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
     final hijri = ReligiousSettings.hijriForDate(day);
 
     return Container(
-      margin: const EdgeInsets.all(4),
+      margin: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
           colors: [Colors.deepPurpleAccent, Color(0xFF9575FF)],
         ),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: Colors.deepPurpleAccent.withValues(alpha: 0.3),
+            color: Colors.deepPurpleAccent.withValues(alpha: 0.35),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
         ],
       ),
-      child: _dayContent(day, hijri, textColor: Colors.white),
+      child: _dayContent(
+        day,
+        hijri,
+        textColor: Colors.white,
+        showHolidayDot: _isHoliday(day),
+        dotColor: Colors.white,
+      ),
     );
   }
 
@@ -508,30 +757,38 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
     final hijri = ReligiousSettings.hijriForDate(day);
 
     return Container(
-      margin: const EdgeInsets.all(4),
+      margin: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
           colors: [Colors.lightBlue, Color(0xFF64C8FF)],
         ),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: Colors.lightBlue.withValues(alpha: 0.3),
+            color: Colors.lightBlue.withValues(alpha: 0.35),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
         ],
       ),
-      child: _dayContent(day, hijri, textColor: Colors.white),
+      child: _dayContent(
+        day,
+        hijri,
+        textColor: Colors.white,
+        showHolidayDot: _isHoliday(day),
+        dotColor: Colors.white,
+      ),
     );
   }
 
   Widget _dayContent(
     DateTime day,
     HijriCalendar hijri, {
-    Color textColor = Colors
-        .black, // CHANGED: default fallback stays black87-ish, but callers now always pass an explicit theme-aware color
+    Color textColor = Colors.black,
     bool showHolidayDot = false,
+    Color dotColor = Colors.lightGreen,
   }) {
     return Center(
       child: Column(
@@ -539,27 +796,29 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
-            "${day.day}",
+            '${day.day}',
             style: TextStyle(
               fontWeight: FontWeight.bold,
               color: textColor,
-              fontSize: 14,
+              fontSize: 14.5,
+              height: 1.1,
             ),
           ),
           Text(
-            "${hijri.hDay}",
+            '${hijri.hDay}',
             style: TextStyle(
               fontSize: 10,
-              color: textColor.withValues(alpha: 0.75),
+              color: textColor.withValues(alpha: 0.7),
+              height: 1.2,
             ),
           ),
           if (showHolidayDot)
             Container(
-              margin: const EdgeInsets.only(top: 1),
-              width: 4,
-              height: 4,
-              decoration: const BoxDecoration(
-                color: Colors.lightGreen,
+              margin: const EdgeInsets.only(top: 2),
+              width: 5,
+              height: 5,
+              decoration: BoxDecoration(
+                color: dotColor,
                 shape: BoxShape.circle,
               ),
             ),

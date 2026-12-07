@@ -7,32 +7,32 @@ import 'package:saleti/features/quran/surah_goals_screen.dart';
 import 'package:saleti/features/quran/surah_list_screen.dart';
 import 'package:saleti/features/quran/mushaf_page_screen.dart';
 import 'package:saleti/features/quran/bookmarks_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-class QuranScreen extends StatelessWidget {
+const Color _primaryGreen = Color(0xFF1FA45B);
+const Color _secondaryGreen = Color(0xFF4FC3A1);
+const LinearGradient _brandGradient = LinearGradient(
+  colors: [_primaryGreen, _secondaryGreen],
+);
+
+class QuranScreen extends StatefulWidget {
   const QuranScreen({super.key});
 
-  static const Color primaryGreen = Color(0xFF1FA45B);
-  static const Color secondaryGreen = Color(0xFF4FC3A1);
+  // Kept for any external references to QuranScreen.primaryGreen.
+  static const Color primaryGreen = _primaryGreen;
+  static const Color secondaryGreen = _secondaryGreen;
 
+  @override
+  State<QuranScreen> createState() => _QuranScreenState();
+}
+
+class _QuranScreenState extends State<QuranScreen> {
   static const List<_QuranItem> _items = [
     _QuranItem(
       icon: Icons.menu_book_rounded,
       title: 'Surah List',
       subtitle: 'Browse all 114 surahs',
       routeBuilder: SurahListScreen.new,
-    ),
-    _QuranItem(
-      icon: Icons.auto_stories_rounded,
-      title: 'Read Mushaf',
-      // FIXED (Store/legal #3): was "604 authentic pages" — "authentic"
-      // implies a certified, glyph-for-glyph match to a specific printed
-      // Mushaf, which reflowed text with inserted tatweel justification
-      // (see mushaf_text_page.dart) isn't. "Standard Madani layout" is
-      // accurate without overclaiming: 604 pages is the standard Madani
-      // Mushaf page count this app's layout follows, without asserting
-      // certification it doesn't have.
-      subtitle: '604-page standard Madani layout',
-      isReadMushaf: true,
     ),
     _QuranItem(
       icon: Icons.bookmark_rounded,
@@ -43,47 +43,76 @@ class QuranScreen extends StatelessWidget {
     _QuranItem(
       icon: Icons.track_changes_rounded,
       title: 'Qur\'an Khatm',
-      subtitle: 'Yearly reading plan & progress',
+      subtitle: 'Yearly plan & progress',
       routeBuilder: KhatmScreen.new,
     ),
     _QuranItem(
       icon: Icons.flag_rounded,
       title: 'Surah Goals',
-      subtitle: 'Track surah reading goals',
+      subtitle: 'Track surah goals',
       routeBuilder: SurahGoalsScreen.new,
     ),
     _QuranItem(
       icon: Icons.note_alt_rounded,
       title: 'Du\'a Notes',
-      subtitle: 'Save & read your personal du\'as',
+      subtitle: 'Your personal du\'as',
       routeBuilder: DuaNotesScreen.new,
     ),
     _QuranItem(
       icon: Icons.notifications_active_rounded,
       title: 'Reminders',
-      subtitle: 'Schedule extra prayers, fasts & more',
+      subtitle: 'Extra prayers, fasts & more',
       routeBuilder: RemindersScreen.new,
     ),
   ];
 
+  int? _lastPage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLastPage();
+  }
+
+  Future<void> _loadLastPage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final page = prefs.getInt('last_read_general');
+    if (!mounted) return;
+    setState(() => _lastPage = page);
+  }
+
+  Future<void> _open(Widget screen) async {
+    HapticFeedback.selectionClick();
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    // The reader saves the last page as it goes, so refresh on return.
+    if (mounted) _loadLastPage();
+  }
+
+  void _openMushaf() => _open(
+    const MushafPageScreen(
+      storageKey: 'last_read_general',
+      useLastReadPosition: true,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
         backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        // same horizontal gradient as the header, so they blend
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [primaryGreen, secondaryGreen],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: _brandGradient),
         ),
         title: const Text(
           'Al-Qur\'an',
@@ -94,53 +123,35 @@ class QuranScreen extends StatelessWidget {
         children: [
           _header(),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const vPad = 12.0;
-                const gap = 10.0;
-                final n = _items.length;
-                final available =
-                    constraints.maxHeight - (vPad * 2) - (gap * (n - 1));
-                // Share the space equally, but never too small or too tall.
-                final cardHeight = (available / n).clamp(68.0, 104.0);
-
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, vPad, 16, vPad),
-                  itemCount: n,
-                  itemBuilder: (context, index) {
-                    final item = _items[index];
-                    return Padding(
-                      padding: EdgeInsets.only(
-                        bottom: index == n - 1 ? 0 : gap,
-                      ),
-                      child: SizedBox(
-                        height: cardHeight,
-                        child: _AnimatedMainCard(
-                          index: index,
-                          icon: item.icon,
-                          title: item.title,
-                          subtitle: item.subtitle,
-                          theme: theme,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => item.isReadMushaf
-                                    ? const MushafPageScreen(
-                                        storageKey: 'last_read_general',
-                                        useLastReadPosition: true,
-                                      )
-                                    : item.routeBuilder!(),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+            child: ListView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+              children: [
+                const SizedBox(height: 12),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _items.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 1.08,
+                  ),
+                  itemBuilder: (context, i) {
+                    final item = _items[i];
+                    return _MenuCard(
+                      index: i,
+                      icon: item.icon,
+                      title: item.title,
+                      subtitle: item.subtitle,
+                      theme: theme,
+                      isDark: isDark,
+                      onTap: () => _open(item.routeBuilder!()),
                     );
                   },
-                );
-              },
+                ),
+              ],
             ),
           ),
         ],
@@ -148,30 +159,122 @@ class QuranScreen extends StatelessWidget {
     );
   }
 
-  /// 🌿 Top Header
+  /// 🌿 Top header
   Widget _header() {
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(15, 10, 15, 16),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: _primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
-          Text(
-            'Read & Explore',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Read & Explore',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Text(
+                            'The Holy Qur\'an at your fingertips',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white30),
+                    ),
+                    child: const Icon(
+                      Icons.auto_stories_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionLabel(ThemeData theme, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 2),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 16,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [_primaryGreen, _secondaryGreen],
+              ),
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
-          SizedBox(height: 3),
+          const SizedBox(width: 8),
           Text(
-            'The Holy Qur\'an at your fingertips',
-            style: TextStyle(color: Colors.white70),
+            text,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: theme.textTheme.bodyLarge?.color,
+            ),
           ),
         ],
       ),
@@ -184,35 +287,32 @@ class _QuranItem {
   final String title;
   final String subtitle;
   final Widget Function()? routeBuilder;
-  final bool isReadMushaf;
 
   const _QuranItem({
     required this.icon,
     required this.title,
     required this.subtitle,
     this.routeBuilder,
-    this.isReadMushaf = false,
   });
 }
 
-/// Animated entrance card wrapper + the actual card visual, theme-aware.
-class _AnimatedMainCard extends StatelessWidget {
+/// Grid tile with an entrance animation, theme-aware.
+class _MenuCard extends StatelessWidget {
   final int index;
   final IconData icon;
   final String title;
   final String subtitle;
   final ThemeData theme;
+  final bool isDark;
   final VoidCallback onTap;
 
-  static const Color primaryGreen = Color(0xFF1FA45B);
-  static const Color secondaryGreen = Color(0xFF4FC3A1);
-
-  const _AnimatedMainCard({
+  const _MenuCard({
     required this.index,
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.theme,
+    required this.isDark,
     required this.onTap,
   });
 
@@ -220,7 +320,7 @@ class _AnimatedMainCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 280 + (index.clamp(0, 6) * 45)),
+      duration: Duration(milliseconds: 300 + (index.clamp(0, 6) * 50)),
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => Opacity(
         opacity: t,
@@ -229,68 +329,97 @@ class _AnimatedMainCard extends StatelessWidget {
           child: child,
         ),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          decoration: BoxDecoration(
-            color: theme.cardColor,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      primaryGreen.withValues(alpha: 0.15),
-                      secondaryGreen.withValues(alpha: 0.15),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: _primaryGreen.withValues(alpha: isDark ? 0.12 : 0.09),
+              blurRadius: 16,
+              spreadRadius: 1,
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Material(
+          color: theme.cardColor,
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [_primaryGreen, _secondaryGreen],
+                          ),
+                          borderRadius: BorderRadius.circular(15),
+                          boxShadow: [
+                            BoxShadow(
+                              color: _primaryGreen.withValues(alpha: 0.3),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Icon(icon, color: Colors.white, size: 24),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: _primaryGreen.withValues(alpha: 0.10),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 15,
+                          color: _primaryGreen,
+                        ),
+                      ),
                     ],
                   ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, size: 26, color: primaryGreen),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: theme.textTheme.bodyLarge?.color,
+                  const Spacer(),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: theme.textTheme.bodyLarge?.color,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.3,
+                      color: theme.textTheme.bodyMedium?.color?.withValues(
+                        alpha: 0.6,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: theme.textTheme.bodyMedium?.color?.withValues(
-                          alpha: 0.6,
-                        ),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 26,
-                color: theme.textTheme.bodyMedium?.color?.withValues(
-                  alpha: 0.3,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
