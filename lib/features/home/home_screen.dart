@@ -7,6 +7,7 @@ import '../prayer_times/prayer_times_screen.dart';
 import '../hijri_calendar/hijri_calendar_screen.dart';
 import '../quran/quran_screen.dart';
 import '../qibla/qibla_screen.dart';
+import '../settings/settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -48,6 +49,16 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   void _onTabTapped(int index) {
+    // The last item (Settings) opens a screen instead of switching tabs.
+    if (index == 4) {
+      HapticFeedback.selectionClick();
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const SettingsScreen()),
+      );
+      return;
+    }
+
     if (index == selected) return;
     HapticFeedback.selectionClick();
     setState(() {
@@ -106,6 +117,11 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: const Icon(Icons.menu_book_rounded),
               title: const Text('Quran'),
               backgroundColor: Colors.lightBlueAccent,
+            ),
+            BottomBarItem(
+              icon: const Icon(Icons.settings_rounded),
+              title: const Text('Settings'),
+              backgroundColor: const Color.fromRGBO(4, 250, 160, 1),
             ),
           ],
           currentIndex: selected,

@@ -9,6 +9,55 @@ import '../home/home_screen.dart';
 const Color primaryGreen = Color(0xFF1FA45B);
 const Color secondaryGreen = Color(0xFF4FC3A1);
 
+const LinearGradient _brandGradient = LinearGradient(
+  colors: [primaryGreen, secondaryGreen],
+);
+
+Widget _ringIcon(IconData icon, {double size = 190}) {
+  final k = size / 190;
+  return SizedBox(
+    width: size,
+    height: size,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: primaryGreen.withValues(alpha: 0.05),
+          ),
+        ),
+        Container(
+          width: 142 * k,
+          height: 142 * k,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: primaryGreen.withValues(alpha: 0.09),
+          ),
+        ),
+        Container(
+          width: 98 * k,
+          height: 98 * k,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: _brandGradient,
+            boxShadow: [
+              BoxShadow(
+                color: primaryGreen.withValues(alpha: 0.38),
+                blurRadius: 22,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Icon(icon, color: Colors.white, size: 46 * k),
+        ),
+      ],
+    ),
+  );
+}
+
 class PermissionOnboardingScreen extends StatefulWidget {
   const PermissionOnboardingScreen({super.key});
 
@@ -220,82 +269,17 @@ class _PermissionOnboardingScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final step = _steps[_currentStep];
-    final progress = (_currentStep + 1) / _steps.length;
+    final isLast = _currentStep == _steps.length - 1;
 
     return Scaffold(
-      backgroundColor: theme
-          .scaffoldBackgroundColor, // CHANGED: was hardcoded Color(0xFFF6F8FA)
-      body: SafeArea(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
         child: Column(
           children: [
-            // Top brand mark + progress
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [primaryGreen, secondaryGreen],
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.mosque,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Saleti Setup',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                      color: theme.textTheme.bodyLarge?.color,
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${_currentStep + 1}/${_steps.length}',
-                    style: TextStyle(
-                      color: theme.textTheme.bodyMedium?.color?.withValues(
-                        alpha: 0.5,
-                      ),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: progress),
-                duration: const Duration(milliseconds: 500),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, _) {
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: LinearProgressIndicator(
-                      value: value,
-                      minHeight: 8,
-                      backgroundColor: theme.brightness == Brightness.dark
-                          ? Colors.white12
-                          : Colors.grey.shade200, // CHANGED
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        primaryGreen,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-
+            _header(),
             Expanded(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 500),
@@ -310,7 +294,6 @@ class _PermissionOnboardingScreenState
                           curve: Curves.easeOutCubic,
                         ),
                       );
-
                   return FadeTransition(
                     opacity: animation,
                     child: SlideTransition(position: slide, child: child),
@@ -319,74 +302,163 @@ class _PermissionOnboardingScreenState
                 child: _OnboardingPage(
                   key: ValueKey(_currentStep),
                   step: step,
-                  isLastStep: _currentStep == _steps.length - 1,
+                  stepNumber: _currentStep + 1,
+                  isLastStep: isLast,
                 ),
               ),
             ),
+            _bottomBar(theme, isDark, isLast),
+          ],
+        ),
+      ),
+    );
+  }
 
+  Widget _header() {
+    final top = MediaQuery.of(context).padding.top;
+
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: _brandGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: primaryGreen.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
             Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  _steps.length,
-                  (index) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeOut,
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    width: _currentStep == index ? 22 : 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      gradient: _currentStep >= index
-                          ? const LinearGradient(
-                              colors: [primaryGreen, secondaryGreen],
-                            )
-                          : null,
-                      color: _currentStep >= index
-                          ? null
-                          : (theme.brightness == Brightness.dark
-                                ? Colors.white24
-                                : Colors.grey.shade300), // CHANGED
-                      borderRadius: BorderRadius.circular(20),
-                    ),
+              padding: EdgeInsets.fromLTRB(22, top + 14, 22, 22),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white30),
+                        ),
+                        child: const Icon(
+                          Icons.mosque_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'Saleti Setup',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '${_currentStep + 1} / ${_steps.length}',
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      for (int i = 0; i < _steps.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        Expanded(
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 400),
+                            curve: Curves.easeOutCubic,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: i <= _currentStep
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
 
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 400),
-                switchInCurve: Curves.easeOutBack,
-                switchOutCurve: Curves.easeIn,
-                transitionBuilder: (child, animation) {
-                  return ScaleTransition(
-                    scale: Tween<double>(
-                      begin: 0.9,
-                      end: 1.0,
-                    ).animate(animation),
-                    child: FadeTransition(opacity: animation, child: child),
-                  );
-                },
-                child: SizedBox(
-                  key: ValueKey('$_currentStep-$_isProcessing'),
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: _isProcessing ? null : _nextStep,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryGreen,
-                      disabledBackgroundColor: primaryGreen.withValues(
-                        alpha: 0.6,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                      elevation: 3,
-                    ),
+  Widget _bottomBar(ThemeData theme, bool isDark, bool isLast) {
+    final enabled = !_isProcessing;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+      child: SafeArea(
+        top: false,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 200),
+          opacity: enabled ? 1 : 0.7,
+          child: Container(
+            height: 58,
+            decoration: BoxDecoration(
+              gradient: _brandGradient,
+              borderRadius: BorderRadius.circular(29),
+              boxShadow: [
+                BoxShadow(
+                  color: primaryGreen.withValues(alpha: 0.38),
+                  blurRadius: 16,
+                  offset: const Offset(0, 7),
+                ),
+              ],
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(29),
+                onTap: enabled ? _nextStep : null,
+                child: Center(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
                     child: _isProcessing
                         ? const SizedBox(
+                            key: ValueKey('busy'),
                             width: 22,
                             height: 22,
                             child: CircularProgressIndicator(
@@ -394,22 +466,34 @@ class _PermissionOnboardingScreenState
                               strokeWidth: 2.4,
                             ),
                           )
-                        : Text(
-                            _currentStep == _steps.length - 1
-                                ? 'Confirm & Start'
-                                : 'Continue',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                              letterSpacing: .3,
-                              color: Colors.white,
-                            ),
+                        : Row(
+                            key: ValueKey('label-$_currentStep'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                isLast ? 'Confirm & Start' : 'Continue',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  letterSpacing: .3,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                isLast
+                                    ? Icons.check_rounded
+                                    : Icons.arrow_forward_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ],
                           ),
                   ),
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -426,63 +510,52 @@ class _PermissionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 32),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
       child: Container(
-        padding: const EdgeInsets.all(24),
+        constraints: const BoxConstraints(maxWidth: 400),
+        padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
         decoration: BoxDecoration(
-          color: theme.cardColor, // CHANGED: was hardcoded Colors.white
-          borderRadius: BorderRadius.circular(24),
+          color: theme.cardColor,
+          borderRadius: BorderRadius.circular(28),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(
-                alpha: theme.brightness == Brightness.dark ? 0.4 : 0.15,
-              ),
+              color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.15),
               blurRadius: 30,
               offset: const Offset(0, 12),
-            ), // CHANGED
+            ),
           ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: primaryGreen.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.location_on_rounded,
-                color: primaryGreen,
-                size: 32,
-              ),
-            ),
+            _ringIcon(Icons.location_on_rounded, size: 120),
             const SizedBox(height: 16),
             Text(
               title,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 17,
+                fontSize: 18,
                 fontWeight: FontWeight.bold,
                 color: theme.textTheme.bodyLarge?.color,
               ),
-              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
               message,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 13.5,
+                height: 1.45,
                 color: theme.textTheme.bodyMedium?.color?.withValues(
-                  alpha: 0.6,
+                  alpha: 0.65,
                 ),
-                height: 1.4,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 22),
             Row(
               children: [
                 Expanded(
@@ -491,10 +564,8 @@ class _PermissionDialog extends StatelessWidget {
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       side: BorderSide(
-                        color: theme.brightness == Brightness.dark
-                            ? Colors.white24
-                            : Colors.grey.shade300,
-                      ), // CHANGED
+                        color: isDark ? Colors.white24 : Colors.grey.shade300,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -502,6 +573,7 @@ class _PermissionDialog extends StatelessWidget {
                     child: Text(
                       'Cancel',
                       style: TextStyle(
+                        fontWeight: FontWeight.w600,
                         color: theme.textTheme.bodyMedium?.color?.withValues(
                           alpha: 0.7,
                         ),
@@ -511,20 +583,45 @@ class _PermissionDialog extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryGreen,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                  flex: 2,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: _brandGradient,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: primaryGreen.withValues(alpha: 0.3),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
-                    child: const Text(
-                      'Retry',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => Navigator.pop(context, true),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.refresh_rounded,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                              SizedBox(width: 6),
+                              Text(
+                                'Retry',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -579,27 +676,23 @@ class _OnboardingStep {
 
 class _OnboardingPage extends StatelessWidget {
   final _OnboardingStep step;
+  final int stepNumber;
   final bool isLastStep;
 
   const _OnboardingPage({
     super.key,
     required this.step,
+    required this.stepNumber,
     required this.isLastStep,
   });
 
   IconData _iconForStep(String title) {
-    if (title.contains('Location')) {
-      return Icons.location_on_rounded;
-    }
+    if (title.contains('Location')) return Icons.location_on_rounded;
     if (title.contains('Notification')) {
       return Icons.notifications_active_rounded;
     }
-    if (title.contains('Exact')) {
-      return Icons.alarm_rounded;
-    }
-    if (title.contains('Confirm')) {
-      return Icons.check_circle_rounded;
-    }
+    if (title.contains('Exact')) return Icons.alarm_rounded;
+    if (title.contains('Confirm')) return Icons.check_circle_rounded;
     return Icons.check_circle;
   }
 
@@ -616,78 +709,101 @@ class _OnboardingPage extends StatelessWidget {
     return '';
   }
 
+  Widget _scrollCentered(Widget child) {
+    return LayoutBuilder(
+      builder: (context, c) => SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: c.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final muted = theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.65);
 
     if (step.isConfirmation) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 600),
-                curve: Curves.elasticOut,
-                builder: (context, t, child) =>
-                    Transform.scale(scale: t.clamp(0.0, 1.2), child: child),
-                child: Container(
-                  padding: const EdgeInsets.all(28),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [primaryGreen, secondaryGreen],
-                    ),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: primaryGreen.withValues(alpha: 0.35),
-                        blurRadius: 30,
-                        spreadRadius: 4,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.check_rounded,
-                    size: 64,
-                    color: Colors.white,
-                  ),
-                ),
+      Widget chip(IconData icon, String text) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: primaryGreen.withValues(alpha: isDark ? 0.16 : 0.09),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: primaryGreen),
+            const SizedBox(width: 6),
+            Text(
+              text,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: primaryGreen,
               ),
-              const SizedBox(height: 28),
-              Text(
-                'All Set!',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: theme.textTheme.bodyLarge?.color,
-                ),
+            ),
+          ],
+        ),
+      );
+
+      return _scrollCentered(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.elasticOut,
+              builder: (context, t, child) =>
+                  Transform.scale(scale: t.clamp(0.0, 1.2), child: child),
+              child: _ringIcon(Icons.check_rounded),
+            ),
+            const SizedBox(height: 26),
+            Text(
+              'All Set!',
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                color: theme.textTheme.bodyLarge?.color,
               ),
-              const SizedBox(height: 10),
-              Text(
-                step.description,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: theme.textTheme.bodyMedium?.color?.withValues(
-                    alpha: 0.6,
-                  ),
-                  height: 1.5,
-                ),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              step.description,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 15, height: 1.5, color: muted),
+            ),
+            const SizedBox(height: 22),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                chip(Icons.access_time_filled_rounded, 'Prayer times'),
+                chip(Icons.notifications_active_rounded, 'Reminders'),
+                chip(Icons.mosque_rounded, 'Azan'),
+              ],
+            ),
+          ],
         ),
       );
     }
 
     final why = _whyItMatters(step.title);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+    return _scrollCentered(
+      Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           TweenAnimationBuilder<double>(
             tween: Tween(begin: 0.85, end: 1),
@@ -695,71 +811,85 @@ class _OnboardingPage extends StatelessWidget {
             curve: Curves.easeOutBack,
             builder: (context, scale, child) =>
                 Transform.scale(scale: scale, child: child),
-            child: Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    primaryGreen.withValues(alpha: 0.12),
-                    secondaryGreen.withValues(alpha: 0.12),
-                  ],
-                ),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                _iconForStep(step.title),
-                size: 58,
+            child: _ringIcon(_iconForStep(step.title)),
+          ),
+          const SizedBox(height: 26),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color: primaryGreen.withValues(alpha: isDark ? 0.16 : 0.09),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              'STEP $stepNumber',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1,
                 color: primaryGreen,
               ),
             ),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 12),
           Text(
             step.title,
+            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 24,
+              fontSize: 26,
               fontWeight: FontWeight.bold,
               color: theme.textTheme.bodyLarge?.color,
             ),
-            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
             step.description,
-            style: TextStyle(
-              fontSize: 15,
-              color: theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.6),
-              height: 1.5,
-            ),
             textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 15, height: 1.5, color: muted),
           ),
           if (why.isNotEmpty) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: primaryGreen.withValues(
-                  alpha: theme.brightness == Brightness.dark ? 0.12 : 0.06,
-                ), // CHANGED: slightly stronger tint in dark mode for visibility
-                borderRadius: BorderRadius.circular(12),
+                color: theme.cardColor,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: primaryGreen.withValues(alpha: isDark ? 0.25 : 0.15),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    size: 15,
-                    color: primaryGreen.withValues(alpha: 0.9),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: primaryGreen.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: const Icon(
+                      Icons.lock_outline_rounded,
+                      size: 18,
+                      color: primaryGreen,
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
+                  const SizedBox(width: 12),
+                  Expanded(
                     child: Text(
                       why,
                       style: TextStyle(
-                        fontSize: 11.5,
-                        color: primaryGreen.withValues(alpha: 0.95),
+                        fontSize: 12.5,
+                        height: 1.4,
                         fontWeight: FontWeight.w600,
+                        color: theme.textTheme.bodyLarge?.color?.withValues(
+                          alpha: 0.85,
+                        ),
                       ),
                     ),
                   ),
