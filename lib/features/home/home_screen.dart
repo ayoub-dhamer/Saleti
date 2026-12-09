@@ -46,19 +46,10 @@ class _HomeScreenState extends State<HomeScreen> {
         ? QiblaScreen(isActive: selected == 2)
         : const SizedBox.shrink(),
     _visitedTabs.contains(3) ? const QuranScreen() : const SizedBox.shrink(),
+    _visitedTabs.contains(4) ? const SettingsScreen() : const SizedBox.shrink(),
   ];
 
   void _onTabTapped(int index) {
-    // The last item (Settings) opens a screen instead of switching tabs.
-    if (index == 4) {
-      HapticFeedback.selectionClick();
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const SettingsScreen()),
-      );
-      return;
-    }
-
     if (index == selected) return;
     HapticFeedback.selectionClick();
     setState(() {

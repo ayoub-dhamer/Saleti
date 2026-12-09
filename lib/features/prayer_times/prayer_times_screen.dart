@@ -8,7 +8,6 @@ import 'package:hijri/hijri_calendar.dart';
 import 'package:saleti/utils/battery_optimization_permission.dart';
 import 'package:saleti/utils/exact_alarm_permission.dart';
 import 'package:saleti/utils/location_service.dart';
-import 'package:saleti/features/settings/settings_screen.dart';
 import 'package:saleti/utils/date_helpers.dart';
 import 'package:saleti/utils/prayer_cache.dart';
 import 'package:saleti/utils/religious_settings.dart';

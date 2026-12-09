@@ -123,38 +123,68 @@ class _QuranScreenState extends State<QuranScreen> {
         children: [
           _header(),
           Expanded(
-            child: ListView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-              children: [
-                _heroCard(theme, isDark),
-                const SizedBox(height: 22),
-                _sectionLabel(theme, 'Explore'),
-                const SizedBox(height: 12),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _items.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 1.08,
+            child: LayoutBuilder(
+              builder: (context, c) {
+                const hPad = 16.0;
+                const vPad = 14.0;
+                const gap = 12.0;
+                const labelH = 24.0;
+                const rows = 3;
+
+                // Space left once padding, label and gaps are taken out.
+                final available = c.maxHeight - vPad * 2 - labelH - gap * 2;
+                final heroH = (available * 0.36).clamp(140.0, 190.0);
+
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(hPad, vPad, hPad, vPad),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: heroH,
+                        width: double.infinity,
+                        child: _heroCard(theme, isDark),
+                      ),
+                      const SizedBox(height: gap),
+                      SizedBox(
+                        height: labelH,
+                        child: _sectionLabel(theme, 'Explore'),
+                      ),
+                      const SizedBox(height: gap),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            for (int r = 0; r < rows; r++) ...[
+                              if (r > 0) const SizedBox(height: gap),
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    for (int k = 0; k < 2; k++) ...[
+                                      if (k > 0) const SizedBox(width: gap),
+                                      Expanded(
+                                        child: _MenuCard(
+                                          index: r * 2 + k,
+                                          icon: _items[r * 2 + k].icon,
+                                          title: _items[r * 2 + k].title,
+                                          subtitle: _items[r * 2 + k].subtitle,
+                                          theme: theme,
+                                          isDark: isDark,
+                                          onTap: () => _open(
+                                            _items[r * 2 + k].routeBuilder!(),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  itemBuilder: (context, i) {
-                    final item = _items[i];
-                    return _MenuCard(
-                      index: i,
-                      icon: item.icon,
-                      title: item.title,
-                      subtitle: item.subtitle,
-                      theme: theme,
-                      isDark: isDark,
-                      onTap: () => _open(item.routeBuilder!()),
-                    );
-                  },
-                ),
-              ],
+                );
+              },
             ),
           ),
         ],
@@ -177,23 +207,23 @@ class _QuranScreenState extends State<QuranScreen> {
       width: double.infinity,
       decoration: BoxDecoration(
         gradient: _brandGradient,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
         boxShadow: [
           BoxShadow(
             color: _primaryGreen.withValues(alpha: 0.28),
-            blurRadius: 20,
+            blurRadius: 18,
             offset: const Offset(0, 8),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
         child: Stack(
           children: [
             Positioned(right: -30, top: -50, child: circle(140, 0.08)),
-            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Positioned(left: -24, bottom: -56, child: circle(110, 0.06)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              padding: const EdgeInsets.fromLTRB(22, 4, 18, 18),
               child: Row(
                 children: [
                   Expanded(
@@ -204,7 +234,7 @@ class _QuranScreenState extends State<QuranScreen> {
                           'Read & Explore',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 26,
+                            fontSize: 24,
                             fontWeight: FontWeight.bold,
                             height: 1.2,
                           ),
@@ -339,150 +369,193 @@ class _QuranScreenState extends State<QuranScreen> {
                 children: [
                   Positioned(right: -30, top: -40, child: circle(150, 0.09)),
                   Positioned(left: -26, bottom: -50, child: circle(120, 0.07)),
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(15),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.3),
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.auto_stories_rounded,
-                                color: Colors.white,
-                                size: 26,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Read Mushaf',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.2,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    // 604 pages is the standard Madani page
-                                    // count this app's layout follows.
-                                    '604-page standard Madani layout',
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.8,
-                                      ),
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        if (hasPage) ...[
-                          Row(
-                            children: [
-                              Text(
-                                'Continue from page $page',
-                                textDirection: TextDirection.ltr,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const Spacer(),
-                              Text(
-                                '${(progress * 100).round()}%',
-                                textDirection: TextDirection.ltr,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0, end: progress),
-                              duration: const Duration(milliseconds: 700),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, v, _) =>
-                                  LinearProgressIndicator(
-                                    value: v,
-                                    minHeight: 7,
-                                    backgroundColor: Colors.white.withValues(
-                                      alpha: 0.25,
-                                    ),
-                                    valueColor: const AlwaysStoppedAnimation(
-                                      Colors.white,
-                                    ),
-                                  ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 11,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(30),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.12),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
+                  // FittedBox is a safety net: on a very short screen the
+                  // content scales down instead of overflowing.
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(
+                          width: MediaQuery.of(context).size.width - 32 - 34,
                           child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              Text(
-                                hasPage ? 'Continue reading' : 'Start reading',
-                                style: const TextStyle(
-                                  color: _primaryGreen,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13.5,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 44,
+                                          height: 44,
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.2,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                            border: Border.all(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.3,
+                                              ),
+                                            ),
+                                          ),
+                                          child: const Icon(
+                                            Icons.auto_stories_rounded,
+                                            color: Colors.white,
+                                            size: 24,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              const Text(
+                                                'Read Mushaf',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 19,
+                                                  fontWeight: FontWeight.bold,
+                                                  height: 1.2,
+                                                ),
+                                              ),
+                                              Text(
+                                                // 604 pages is the standard
+                                                // Madani page count this
+                                                // app's layout follows.
+                                                '604-page standard Madani layout',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.8),
+                                                  fontSize: 11.5,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(30),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            hasPage
+                                                ? 'Continue reading'
+                                                : 'Start reading',
+                                            style: const TextStyle(
+                                              color: _primaryGreen,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 13.5,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            color: _primaryGreen,
+                                            size: 18,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(width: 6),
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                color: _primaryGreen,
-                                size: 18,
-                              ),
+                              const SizedBox(width: 12),
+                              _progressRing(progress, page, hasPage),
                             ],
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _progressRing(double progress, int? page, bool hasPage) {
+    return SizedBox(
+      width: 84,
+      height: 84,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: progress),
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, _) => Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox.expand(
+              child: CircularProgressIndicator(
+                value: 1,
+                strokeWidth: 7,
+                color: Colors.white.withValues(alpha: 0.22),
+              ),
+            ),
+            SizedBox.expand(
+              child: CircularProgressIndicator(
+                value: v,
+                strokeWidth: 7,
+                strokeCap: StrokeCap.round,
+                color: Colors.white,
+              ),
+            ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  hasPage ? '${(v * 100).round()}%' : '0%',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                    height: 1.1,
+                  ),
+                ),
+                Text(
+                  hasPage ? 'page $page' : 'new',
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -503,7 +576,8 @@ class _QuranItem {
   });
 }
 
-/// Grid tile with an entrance animation, theme-aware.
+/// Grid tile with an entrance animation, theme-aware. It fills the space it
+/// is given and switches to a compact layout on short screens.
 class _MenuCard extends StatelessWidget {
   final int index;
   final IconData icon;
@@ -558,74 +632,100 @@ class _MenuCard extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [_primaryGreen, _secondaryGreen],
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final compact = c.maxHeight < 112;
+                final iconBox = compact ? 38.0 : 46.0;
+
+                return Stack(
+                  children: [
+                    // faded watermark icon
+                    Positioned(
+                      right: -14,
+                      bottom: -16,
+                      child: Icon(
+                        icon,
+                        size: 88,
+                        color: _primaryGreen.withValues(
+                          alpha: isDark ? 0.07 : 0.06,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.all(compact ? 10 : 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: iconBox,
+                                height: iconBox,
+                                decoration: BoxDecoration(
+                                  gradient: _brandGradient,
+                                  borderRadius: BorderRadius.circular(14),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: _primaryGreen.withValues(
+                                        alpha: 0.3,
+                                      ),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  icon,
+                                  color: Colors.white,
+                                  size: compact ? 20 : 24,
+                                ),
+                              ),
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.all(5),
+                                decoration: BoxDecoration(
+                                  color: _primaryGreen.withValues(alpha: 0.10),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 15,
+                                  color: _primaryGreen,
+                                ),
+                              ),
+                            ],
                           ),
-                          borderRadius: BorderRadius.circular(15),
-                          boxShadow: [
-                            BoxShadow(
-                              color: _primaryGreen.withValues(alpha: 0.3),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
+                          const Spacer(),
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: compact ? 15 : 16,
+                              fontWeight: FontWeight.bold,
+                              color: theme.textTheme.bodyLarge?.color,
+                            ),
+                          ),
+                          if (!compact) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.3,
+                                color: theme.textTheme.bodyMedium?.color
+                                    ?.withValues(alpha: 0.6),
+                              ),
                             ),
                           ],
-                        ),
-                        child: Icon(icon, color: Colors.white, size: 24),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: _primaryGreen.withValues(alpha: 0.10),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 15,
-                          color: _primaryGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.textTheme.bodyLarge?.color,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.3,
-                      color: theme.textTheme.bodyMedium?.color?.withValues(
-                        alpha: 0.6,
+                        ],
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
           ),
         ),

@@ -124,8 +124,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const Color primaryGreen = Color(0xFF1FA45B);
-  static const Color secondaryGreen = Color(0xFF4FC3A1);
   static const int _maxAdjustmentMinutes = 30;
   static const int _maxHijriOffsetDays = 2;
 
@@ -214,7 +212,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (!mounted) return;
     setState(() => _saving = false);
-    Navigator.pop(context);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: _kGreen,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          content: const Row(
+            children: [
+              Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
+              SizedBox(width: 8),
+              Text('Settings saved'),
+            ],
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
   }
 
   Widget _modeColors(
@@ -640,6 +656,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _header() {
+    final top = MediaQuery.of(context).padding.top;
+
     Widget circle(double size, double alpha) => Container(
       width: size,
       height: size,
@@ -669,7 +687,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Positioned(right: -30, top: -50, child: circle(140, 0.08)),
             Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+              padding: EdgeInsets.fromLTRB(22, top + 16, 18, 22),
               child: Row(
                 children: [
                   Expanded(
@@ -677,10 +695,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Make it yours',
+                          'Settings',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 26,
+                            fontSize: 28,
                             fontWeight: FontWeight.bold,
                             height: 1.2,
                           ),
@@ -841,369 +859,355 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        // same horizontal gradient as the header, so they blend
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(gradient: _brandGradient),
-        ),
-        title: const Text(
-          'Settings',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-      ),
       bottomNavigationBar: _saveBar(theme, isDark),
-      body: Column(
-        children: [
-          _header(),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: [
-                _sectionCard(
-                  theme,
-                  isDark,
-                  icon: Icons.access_time_filled_rounded,
-                  title: 'Prayer calculation',
-                  children: [
-                    _hint(
-                      theme,
-                      isDark,
-                      'Changes here affect every prayer time and azan alarm in the app.',
-                    ),
-                    const SizedBox(height: 16),
-                    _label(theme, 'Calculation method'),
-                    DropdownButtonFormField<CalculationMethod>(
-                      value: _method,
-                      isExpanded: true,
-                      dropdownColor: theme.cardColor,
-                      borderRadius: BorderRadius.circular(16),
-                      decoration: _fieldDecoration(isDark),
-                      items: CalculationMethod.values
-                          .map(
-                            (m) => DropdownMenuItem(
-                              value: m,
-                              child: Text(
-                                _methodLabel(m),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (m) {
-                        if (m != null) setState(() => _method = m);
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    _label(theme, 'Madhab (affects Asr time)'),
-                    _Segments<Madhab>(
-                      items: const [
-                        (value: Madhab.shafi, label: 'Shafi', icon: null),
-                        (value: Madhab.hanafi, label: 'Hanafi', icon: null),
-                      ],
-                      selected: _madhab,
-                      onChanged: (m) => setState(() => _madhab = m),
-                    ),
-                    const SizedBox(height: 16),
-                    _label(theme, 'High-latitude rule'),
-                    DropdownButtonFormField<HighLatitudeRule>(
-                      value: _highLatitudeRule,
-                      isExpanded: true,
-                      dropdownColor: theme.cardColor,
-                      borderRadius: BorderRadius.circular(16),
-                      decoration: _fieldDecoration(isDark),
-                      items: HighLatitudeRule.values
-                          .map(
-                            (r) => DropdownMenuItem(
-                              value: r,
-                              child: Text(
-                                _highLatLabel(r),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (r) {
-                        if (r != null) setState(() => _highLatitudeRule = r);
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    _label(
-                      theme,
-                      'Manual adjustments (minutes)',
-                      subtitle:
-                          'Nudge individual prayers to match your local mosque, if needed.',
-                    ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 4,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Column(
+          children: [
+            _header(),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                children: [
+                  _sectionCard(
+                    theme,
+                    isDark,
+                    icon: Icons.access_time_filled_rounded,
+                    title: 'Prayer calculation',
+                    children: [
+                      _hint(
+                        theme,
+                        isDark,
+                        'Changes here affect every prayer time and azan alarm in the app.',
                       ),
-                      decoration: BoxDecoration(
-                        color: fieldFill,
+                      const SizedBox(height: 16),
+                      _label(theme, 'Calculation method'),
+                      DropdownButtonFormField<CalculationMethod>(
+                        value: _method,
+                        isExpanded: true,
+                        dropdownColor: theme.cardColor,
                         borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        children: [
-                          for (final prayer
-                              in ReligiousSettings.adjustablePrayers)
-                            _adjustmentRow(theme, isDark, prayer),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _sectionCard(
-                  theme,
-                  isDark,
-                  icon: Icons.calendar_month_rounded,
-                  title: 'Hijri calendar',
-                  children: [
-                    _hint(
-                      theme,
-                      isDark,
-                      "Hijri dates are calculated (Umm al-Qura), which can differ "
-                      "from your local mosque's moon-sighting announcement by a "
-                      "day. Adjust here if needed — this also affects Eid "
-                      "detection.",
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: fieldFill,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Date offset',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: theme.textTheme.bodyLarge?.color,
-                              ),
-                            ),
-                          ),
-                          _stepperRow(
-                            theme,
-                            isDark,
-                            highlight: _hijriOffset != 0,
-                            width: 96,
-                            label: _hijriOffset == 0
-                                ? 'None'
-                                : '${_hijriOffset > 0 ? '+' : ''}$_hijriOffset day${_hijriOffset.abs() == 1 ? '' : 's'}',
-                            onDecrement: _hijriOffset > -_maxHijriOffsetDays
-                                ? () => setState(() => _hijriOffset--)
-                                : null,
-                            onIncrement: _hijriOffset < _maxHijriOffsetDays
-                                ? () => setState(() => _hijriOffset++)
-                                : null,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _sectionCard(
-                  theme,
-                  isDark,
-                  icon: Icons.menu_book_rounded,
-                  title: 'Mushaf text',
-                  children: [
-                    _label(theme, 'Text weight'),
-                    _Segments<int>(
-                      items: const [
-                        (value: 400, label: 'Normal', icon: null),
-                        (value: 700, label: 'Bold', icon: null),
-                        (value: 900, label: 'W900', icon: null),
-                      ],
-                      selected: _textWeight,
-                      onChanged: (w) => setState(() => _textWeight = w),
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-                      decoration: BoxDecoration(
-                        color: fieldFill,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        activeThumbColor: Colors.white,
-                        activeTrackColor: _kGreen,
-                        title: Text(
-                          'Page flip animation',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            color: theme.textTheme.bodyLarge?.color,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Turn pages like a book. Turn off for a plain slide.',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: theme.textTheme.bodyMedium?.color
-                                ?.withValues(alpha: 0.55),
-                          ),
-                        ),
-                        value: _pageFlip,
-                        onChanged: (v) {
-                          HapticFeedback.selectionClick();
-                          setState(() => _pageFlip = v);
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    _modeColors(
-                      theme,
-                      isDark,
-                      title: 'Light mode',
-                      bg: const Color(0xFFFFFFFF),
-                      defaultText: Colors.black,
-                      text: _textLight,
-                      ayah: _ayahLight,
-                      banner: _bannerLight,
-                      pageLabel: _labelLight,
-                      basmala: _basmalaLight,
-                      onText: (c) => setState(() => _textLight = c),
-                      onAyah: (c) => setState(() => _ayahLight = c),
-                      onBanner: (c) => setState(() => _bannerLight = c),
-                      onPageLabel: (c) => setState(() => _labelLight = c),
-                      onBasmala: (c) => setState(() => _basmalaLight = c),
-                    ),
-                    const SizedBox(height: 22),
-                    _modeColors(
-                      theme,
-                      isDark,
-                      title: 'Dark mode',
-                      bg: const Color(0xFF121212),
-                      defaultText: Colors.white,
-                      text: _textDark,
-                      ayah: _ayahDark,
-                      banner: _bannerDark,
-                      pageLabel: _labelDark,
-                      basmala: _basmalaDark,
-                      onText: (c) => setState(() => _textDark = c),
-                      onAyah: (c) => setState(() => _ayahDark = c),
-                      onBanner: (c) => setState(() => _bannerDark = c),
-                      onPageLabel: (c) => setState(() => _labelDark = c),
-                      onBasmala: (c) => setState(() => _basmalaDark = c),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _sectionCard(
-                  theme,
-                  isDark,
-                  icon: Icons.palette_rounded,
-                  title: 'Appearance',
-                  children: [
-                    _label(theme, 'Theme'),
-                    ListenableBuilder(
-                      listenable: _themeController,
-                      builder: (context, _) => _Segments<AppThemeMode>(
-                        items: const [
-                          (
-                            value: AppThemeMode.light,
-                            label: 'Light',
-                            icon: Icons.light_mode_rounded,
-                          ),
-                          (
-                            value: AppThemeMode.dark,
-                            label: 'Dark',
-                            icon: Icons.dark_mode_rounded,
-                          ),
-                          (
-                            value: AppThemeMode.system,
-                            label: 'Auto',
-                            icon: Icons.brightness_auto_rounded,
-                          ),
-                        ],
-                        selected: _themeController.mode,
-                        onChanged: (m) => _themeController.setMode(m),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                // Amiri font / Qur'an text / mushaf data / frame image
-                // attribution and the open-source licenses page.
-                _sectionCard(
-                  theme,
-                  isDark,
-                  icon: Icons.info_rounded,
-                  title: 'About',
-                  children: [
-                    Material(
-                      color: fieldFill,
-                      borderRadius: BorderRadius.circular(16),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const CreditsScreen(),
-                            ),
-                          );
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: _kGreen.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Icon(
-                                  Icons.favorite_rounded,
-                                  size: 18,
-                                  color: _kGreen,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
+                        decoration: _fieldDecoration(isDark),
+                        items: CalculationMethod.values
+                            .map(
+                              (m) => DropdownMenuItem(
+                                value: m,
                                 child: Text(
-                                  'Credits & Licenses',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: theme.textTheme.bodyLarge?.color,
+                                  _methodLabel(m),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (m) {
+                          if (m != null) setState(() => _method = m);
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      _label(theme, 'Madhab (affects Asr time)'),
+                      _Segments<Madhab>(
+                        items: const [
+                          (value: Madhab.shafi, label: 'Shafi', icon: null),
+                          (value: Madhab.hanafi, label: 'Hanafi', icon: null),
+                        ],
+                        selected: _madhab,
+                        onChanged: (m) => setState(() => _madhab = m),
+                      ),
+                      const SizedBox(height: 16),
+                      _label(theme, 'High-latitude rule'),
+                      DropdownButtonFormField<HighLatitudeRule>(
+                        value: _highLatitudeRule,
+                        isExpanded: true,
+                        dropdownColor: theme.cardColor,
+                        borderRadius: BorderRadius.circular(16),
+                        decoration: _fieldDecoration(isDark),
+                        items: HighLatitudeRule.values
+                            .map(
+                              (r) => DropdownMenuItem(
+                                value: r,
+                                child: Text(
+                                  _highLatLabel(r),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (r) {
+                          if (r != null) setState(() => _highLatitudeRule = r);
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      _label(
+                        theme,
+                        'Manual adjustments (minutes)',
+                        subtitle:
+                            'Nudge individual prayers to match your local mosque, if needed.',
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: fieldFill,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          children: [
+                            for (final prayer
+                                in ReligiousSettings.adjustablePrayers)
+                              _adjustmentRow(theme, isDark, prayer),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _sectionCard(
+                    theme,
+                    isDark,
+                    icon: Icons.calendar_month_rounded,
+                    title: 'Hijri calendar',
+                    children: [
+                      _hint(
+                        theme,
+                        isDark,
+                        "Hijri dates are calculated (Umm al-Qura), which can differ "
+                        "from your local mosque's moon-sighting announcement by a "
+                        "day. Adjust here if needed — this also affects Eid "
+                        "detection.",
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: fieldFill,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Date offset',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.textTheme.bodyLarge?.color,
+                                ),
+                              ),
+                            ),
+                            _stepperRow(
+                              theme,
+                              isDark,
+                              highlight: _hijriOffset != 0,
+                              width: 96,
+                              label: _hijriOffset == 0
+                                  ? 'None'
+                                  : '${_hijriOffset > 0 ? '+' : ''}$_hijriOffset day${_hijriOffset.abs() == 1 ? '' : 's'}',
+                              onDecrement: _hijriOffset > -_maxHijriOffsetDays
+                                  ? () => setState(() => _hijriOffset--)
+                                  : null,
+                              onIncrement: _hijriOffset < _maxHijriOffsetDays
+                                  ? () => setState(() => _hijriOffset++)
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _sectionCard(
+                    theme,
+                    isDark,
+                    icon: Icons.menu_book_rounded,
+                    title: 'Mushaf text',
+                    children: [
+                      _label(theme, 'Text weight'),
+                      _Segments<int>(
+                        items: const [
+                          (value: 400, label: 'Normal', icon: null),
+                          (value: 700, label: 'Bold', icon: null),
+                          (value: 900, label: 'W900', icon: null),
+                        ],
+                        selected: _textWeight,
+                        onChanged: (w) => setState(() => _textWeight = w),
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+                        decoration: BoxDecoration(
+                          color: fieldFill,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          activeThumbColor: Colors.white,
+                          activeTrackColor: _kGreen,
+                          title: Text(
+                            'Page flip animation',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: theme.textTheme.bodyLarge?.color,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'Turn pages like a book. Turn off for a plain slide.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: theme.textTheme.bodyMedium?.color
+                                  ?.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          value: _pageFlip,
+                          onChanged: (v) {
+                            HapticFeedback.selectionClick();
+                            setState(() => _pageFlip = v);
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      _modeColors(
+                        theme,
+                        isDark,
+                        title: 'Light mode',
+                        bg: const Color(0xFFFFFFFF),
+                        defaultText: Colors.black,
+                        text: _textLight,
+                        ayah: _ayahLight,
+                        banner: _bannerLight,
+                        pageLabel: _labelLight,
+                        basmala: _basmalaLight,
+                        onText: (c) => setState(() => _textLight = c),
+                        onAyah: (c) => setState(() => _ayahLight = c),
+                        onBanner: (c) => setState(() => _bannerLight = c),
+                        onPageLabel: (c) => setState(() => _labelLight = c),
+                        onBasmala: (c) => setState(() => _basmalaLight = c),
+                      ),
+                      const SizedBox(height: 22),
+                      _modeColors(
+                        theme,
+                        isDark,
+                        title: 'Dark mode',
+                        bg: const Color(0xFF121212),
+                        defaultText: Colors.white,
+                        text: _textDark,
+                        ayah: _ayahDark,
+                        banner: _bannerDark,
+                        pageLabel: _labelDark,
+                        basmala: _basmalaDark,
+                        onText: (c) => setState(() => _textDark = c),
+                        onAyah: (c) => setState(() => _ayahDark = c),
+                        onBanner: (c) => setState(() => _bannerDark = c),
+                        onPageLabel: (c) => setState(() => _labelDark = c),
+                        onBasmala: (c) => setState(() => _basmalaDark = c),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _sectionCard(
+                    theme,
+                    isDark,
+                    icon: Icons.palette_rounded,
+                    title: 'Appearance',
+                    children: [
+                      _label(theme, 'Theme'),
+                      ListenableBuilder(
+                        listenable: _themeController,
+                        builder: (context, _) => _Segments<AppThemeMode>(
+                          items: const [
+                            (
+                              value: AppThemeMode.light,
+                              label: 'Light',
+                              icon: Icons.light_mode_rounded,
+                            ),
+                            (
+                              value: AppThemeMode.dark,
+                              label: 'Dark',
+                              icon: Icons.dark_mode_rounded,
+                            ),
+                            (
+                              value: AppThemeMode.system,
+                              label: 'Auto',
+                              icon: Icons.brightness_auto_rounded,
+                            ),
+                          ],
+                          selected: _themeController.mode,
+                          onChanged: (m) => _themeController.setMode(m),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  // Amiri font / Qur'an text / mushaf data / frame image
+                  // attribution and the open-source licenses page.
+                  _sectionCard(
+                    theme,
+                    isDark,
+                    icon: Icons.info_rounded,
+                    title: 'About',
+                    children: [
+                      Material(
+                        color: fieldFill,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const CreditsScreen(),
+                              ),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: _kGreen.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(
+                                    Icons.favorite_rounded,
+                                    size: 18,
+                                    color: _kGreen,
                                   ),
                                 ),
-                              ),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                color: theme.textTheme.bodyMedium?.color
-                                    ?.withValues(alpha: 0.4),
-                              ),
-                            ],
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Credits & Licenses',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: theme.textTheme.bodyLarge?.color,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: theme.textTheme.bodyMedium?.color
+                                      ?.withValues(alpha: 0.4),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

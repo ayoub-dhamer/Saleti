@@ -374,36 +374,6 @@ class _RemindersScreenState extends State<RemindersScreen> {
     );
   }
 
-  ChoiceChip _chip({
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-    required ThemeData theme,
-    required bool isDark,
-  }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      showCheckmark: false,
-      selectedColor: _primaryGreen,
-      backgroundColor: theme.cardColor,
-      side: BorderSide(
-        color: selected
-            ? _primaryGreen
-            : _primaryGreen.withValues(alpha: isDark ? 0.25 : 0.15),
-      ),
-      labelStyle: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: selected ? Colors.white : theme.textTheme.bodyMedium?.color,
-      ),
-      onSelected: (_) {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-    );
-  }
-
   Widget _filters(ThemeData theme, bool isDark) {
     const gap = SizedBox(width: 8);
     int catCount(String c) => _reminders.where((r) => r.category == c).length;
@@ -746,24 +716,6 @@ class _RemindersScreenState extends State<RemindersScreen> {
       decoration: BoxDecoration(
         color: _primaryGreen.withValues(alpha: isDark ? 0.18 : 0.10),
         borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          color: _primaryGreen,
-        ),
-      ),
-    );
-  }
-
-  Widget _pill(String text, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: _primaryGreen.withValues(alpha: isDark ? 0.18 : 0.1),
-        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         text,
