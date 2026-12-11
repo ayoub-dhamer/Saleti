@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'licenses_screen.dart';
 
 class CreditsScreen extends StatelessWidget {
   const CreditsScreen({super.key});
@@ -127,7 +128,10 @@ class CreditsScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
                 onTap: () {
                   HapticFeedback.selectionClick();
-                  showLicensePage(context: context, applicationName: 'Saleti');
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const LicensesScreen()),
+                  );
                 },
                 child: const Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
