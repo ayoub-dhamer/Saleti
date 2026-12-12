@@ -113,47 +113,36 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        // same horizontal gradient as the header, so they blend
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(gradient: _brandGradient),
-        ),
-        title: const Text(
-          'Hijri Calendar',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-      ),
-      body: Column(
-        children: [
-          _bigHeader(),
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
-              child: Column(
-                children: [
-                  _infoCard(theme),
-                  const SizedBox(height: 14),
-                  _calendarSection(theme),
-                  _legend(theme),
-                ],
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Column(
+          children: [
+            _bigHeader(),
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
+                child: Column(
+                  children: [
+                    _infoCard(theme),
+                    const SizedBox(height: 14),
+                    _calendarSection(theme),
+                    _legend(theme),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _bigHeader() {
+    final top = MediaQuery.of(context).padding.top;
+    final theme = Theme.of(context);
+    final away = !_isViewingCurrentMonth;
+
     Widget circle(double size, double alpha) => Container(
       width: size,
       height: size,
@@ -162,8 +151,6 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
         color: Colors.white.withValues(alpha: alpha),
       ),
     );
-
-    final away = !_isViewingCurrentMonth;
 
     return Container(
       width: double.infinity,
@@ -185,110 +172,135 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
             Positioned(right: -30, top: -50, child: circle(140, 0.08)),
             Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
-              child: Row(
+              padding: EdgeInsets.only(top: top),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // Same height and title style as the old AppBar.
+                  SizedBox(
+                    height: kToolbarHeight,
+                    child: Center(
+                      child: Text(
+                        'Hijri Calendar',
+                        style:
+                            (theme.appBarTheme.titleTextStyle ??
+                                    theme.textTheme.titleLarge)
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+                    child: Row(
                       children: [
-                        const Text(
-                          'Explore Islamic dates',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            height: 1.2,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Explore Islamic dates',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: const Text(
+                                  'Tap any date to view its Hijri equivalent',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
+                        const SizedBox(width: 8),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 250),
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: ScaleTransition(scale: anim, child: child),
                           ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Text(
-                            'Tap any date to view its Hijri equivalent',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                          child: away
+                              ? IconAction(
+                                  key: const ValueKey('today'),
+                                  label: 'Jump to today',
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    _jumpToToday();
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 11,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(30),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.15,
+                                          ),
+                                          blurRadius: 10,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.today_rounded,
+                                          color: primaryGreen,
+                                          size: 18,
+                                        ),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          'Today',
+                                          style: TextStyle(
+                                            color: primaryGreen,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              : Container(
+                                  key: const ValueKey('cal'),
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white30),
+                                  ),
+                                  child: const Icon(
+                                    Icons.calendar_month_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    transitionBuilder: (child, anim) => FadeTransition(
-                      opacity: anim,
-                      child: ScaleTransition(scale: anim, child: child),
-                    ),
-                    child: away
-                        ? IconAction(
-                            key: const ValueKey('today'),
-                            label: 'Jump to today',
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              _jumpToToday();
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 11,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(30),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.15),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.today_rounded,
-                                    color: primaryGreen,
-                                    size: 18,
-                                  ),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    'Today',
-                                    style: TextStyle(
-                                      color: primaryGreen,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : Container(
-                            key: const ValueKey('cal'),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.18),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white30),
-                            ),
-                            child: const Icon(
-                              Icons.calendar_month_rounded,
-                              color: Colors.white,
-                              size: 22,
-                            ),
-                          ),
                   ),
                 ],
               ),

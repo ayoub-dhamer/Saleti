@@ -144,6 +144,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   late Color? _basmalaLight, _basmalaDark;
 
+  /// True when any local edit differs from the saved settings.
+  bool get _hasChanges {
+    final mc = MushafColorSettings();
+
+    bool adjustmentsChanged() {
+      for (final p in ReligiousSettings.adjustablePrayers) {
+        if ((_adjustments[p] ?? 0) !=
+            (ReligiousSettings.adjustmentsMinutes[p] ?? 0)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    return _method != ReligiousSettings.method ||
+        _madhab != ReligiousSettings.madhab ||
+        _highLatitudeRule != ReligiousSettings.highLatitudeRule ||
+        _hijriOffset != ReligiousSettings.hijriDayOffset ||
+        adjustmentsChanged() ||
+        _textWeight != mc.textWeight ||
+        _pageFlip != mc.pageFlip ||
+        _textLight != mc.textLight ||
+        _textDark != mc.textDark ||
+        _ayahLight != mc.ayahLight ||
+        _ayahDark != mc.ayahDark ||
+        _bannerLight != mc.bannerLight ||
+        _bannerDark != mc.bannerDark ||
+        _labelLight != mc.labelLight ||
+        _labelDark != mc.labelDark ||
+        _basmalaLight != mc.basmalaLight ||
+        _basmalaDark != mc.basmalaDark;
+  }
+
   FontWeight get _previewWeight => switch (_textWeight) {
     400 => FontWeight.normal,
     900 => FontWeight.w900,
@@ -693,14 +726,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   // Same height as the old AppBar, with its title.
                   SizedBox(
                     height: kToolbarHeight,
-                    child: const Center(
+                    child: Center(
                       child: Text(
                         'Settings',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
+                        style:
+                            (Theme.of(context).appBarTheme.titleTextStyle ??
+                                    Theme.of(context).textTheme.titleLarge)
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
                       ),
                     ),
                   ),
@@ -946,7 +981,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      floatingActionButton: _saveButton(),
+      floatingActionButton: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        switchInCurve: Curves.easeOutBack,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.6),
+              end: Offset.zero,
+            ).animate(anim),
+            child: child,
+          ),
+        ),
+        // `|| _saving` keeps the button (and its spinner) on screen while the
+        // save runs, since the saved values already match the edits by then.
+        child: (_hasChanges || _saving)
+            ? KeyedSubtree(key: const ValueKey('save'), child: _saveButton())
+            : const SizedBox.shrink(key: ValueKey('none')),
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
@@ -955,7 +1009,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _header(),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  (_hasChanges || _saving) ? 100 : 24,
+                ),
                 children: [
                   _sectionCard(
                     theme,
