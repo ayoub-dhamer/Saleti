@@ -102,98 +102,90 @@ class _QuranScreenState extends State<QuranScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        // same horizontal gradient as the header, so they blend
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(gradient: _brandGradient),
-        ),
-        title: const Text(
-          'Al-Qur\'an',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-      ),
-      body: Column(
-        children: [
-          _header(),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, c) {
-                const hPad = 16.0;
-                const vPad = 14.0;
-                const gap = 12.0;
-                const labelH = 24.0;
-                const rows = 3;
 
-                // Space left once padding, label and gaps are taken out.
-                final available = c.maxHeight - vPad * 2 - labelH - gap * 2;
-                final heroH = (available * 0.36).clamp(140.0, 190.0);
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Column(
+          children: [
+            _header(),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  const hPad = 16.0;
+                  const vPad = 14.0;
+                  const gap = 12.0;
+                  const labelH = 24.0;
+                  const rows = 3;
 
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(hPad, vPad, hPad, vPad),
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: heroH,
-                        width: double.infinity,
-                        child: _heroCard(theme, isDark),
-                      ),
-                      const SizedBox(height: gap),
-                      SizedBox(
-                        height: labelH,
-                        child: _sectionLabel(theme, 'Explore'),
-                      ),
-                      const SizedBox(height: gap),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            for (int r = 0; r < rows; r++) ...[
-                              if (r > 0) const SizedBox(height: gap),
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    for (int k = 0; k < 2; k++) ...[
-                                      if (k > 0) const SizedBox(width: gap),
-                                      Expanded(
-                                        child: _MenuCard(
-                                          index: r * 2 + k,
-                                          icon: _items[r * 2 + k].icon,
-                                          title: _items[r * 2 + k].title,
-                                          subtitle: _items[r * 2 + k].subtitle,
-                                          theme: theme,
-                                          isDark: isDark,
-                                          onTap: () => _open(
-                                            _items[r * 2 + k].routeBuilder!(),
+                  // Space left once padding, label and gaps are taken out.
+                  final available = c.maxHeight - vPad * 2 - labelH - gap * 2;
+                  final heroH = (available * 0.36).clamp(140.0, 190.0);
+
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(hPad, vPad, hPad, vPad),
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: heroH,
+                          width: double.infinity,
+                          child: _heroCard(theme, isDark),
+                        ),
+                        const SizedBox(height: gap),
+                        SizedBox(
+                          height: labelH,
+                          child: _sectionLabel(theme, 'Explore'),
+                        ),
+                        const SizedBox(height: gap),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              for (int r = 0; r < rows; r++) ...[
+                                if (r > 0) const SizedBox(height: gap),
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      for (int k = 0; k < 2; k++) ...[
+                                        if (k > 0) const SizedBox(width: gap),
+                                        Expanded(
+                                          child: _MenuCard(
+                                            index: r * 2 + k,
+                                            icon: _items[r * 2 + k].icon,
+                                            title: _items[r * 2 + k].title,
+                                            subtitle:
+                                                _items[r * 2 + k].subtitle,
+                                            theme: theme,
+                                            isDark: isDark,
+                                            onTap: () => _open(
+                                              _items[r * 2 + k].routeBuilder!(),
+                                            ),
                                           ),
                                         ),
-                                      ),
+                                      ],
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   /// 🌿 Top header
+  /// 🌿 Top header
   Widget _header() {
+    final top = MediaQuery.of(context).padding.top;
+    final theme = Theme.of(context);
+
     Widget circle(double size, double alpha) => Container(
       width: size,
       height: size,
@@ -223,55 +215,78 @@ class _QuranScreenState extends State<QuranScreen> {
             Positioned(right: -30, top: -50, child: circle(140, 0.08)),
             Positioned(left: -24, bottom: -56, child: circle(110, 0.06)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 4, 18, 18),
-              child: Row(
+              padding: EdgeInsets.only(top: top),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // Same height and title style as the old AppBar.
+                  SizedBox(
+                    height: kToolbarHeight,
+                    child: Center(
+                      child: Text(
+                        'Al-Qur\'an',
+                        style:
+                            (theme.appBarTheme.titleTextStyle ??
+                                    theme.textTheme.titleLarge)
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 4, 18, 18),
+                    child: Row(
                       children: [
-                        const Text(
-                          'Read & Explore',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            height: 1.2,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Read & Explore',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: const Text(
+                                  'The Holy Qur\'an at your fingertips',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 6),
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
+                          padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white30),
                           ),
-                          child: const Text(
-                            'The Holy Qur\'an at your fingertips',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          child: const Icon(
+                            Icons.auto_stories_rounded,
+                            color: Colors.white,
+                            size: 22,
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white30),
-                    ),
-                    child: const Icon(
-                      Icons.auto_stories_rounded,
-                      color: Colors.white,
-                      size: 22,
                     ),
                   ),
                 ],

@@ -673,68 +673,76 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: _appBar(),
-      body: Column(
-        children: [
-          _header(),
-          if (_showCalibrationHint) _calibrationHint(isDark),
-          Expanded(
-            child: SafeArea(
-              top: false,
-              child: LayoutBuilder(
-                builder: (context, c) => SizedBox(
-                  width: c.maxWidth,
-                  height: c.maxHeight,
-                  child: Center(
-                    // Scales the whole compass block down on short screens,
-                    // never up, so it can't exceed the available height.
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: ValueListenableBuilder<double>(
-                        valueListenable: _headingNotifier,
-                        builder: (context, heading, _) {
-                          final difference =
-                              ((_qiblaDirection! - heading + 360) % 360)
-                                  .round();
-                          final isAligned = difference < 5 || difference > 355;
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Column(
+          children: [
+            _header(),
+            if (_showCalibrationHint) _calibrationHint(isDark),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                child: LayoutBuilder(
+                  builder: (context, c) => SizedBox(
+                    width: c.maxWidth,
+                    height: c.maxHeight,
+                    child: Center(
+                      // Scales the whole compass block down on short screens,
+                      // never up, so it can't exceed the available height.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _headingNotifier,
+                          builder: (context, heading, _) {
+                            final difference =
+                                ((_qiblaDirection! - heading + 360) % 360)
+                                    .round();
+                            final isAligned =
+                                difference < 5 || difference > 355;
 
-                          if (isAligned && !_wasAligned) {
-                            HapticFeedback.mediumImpact();
-                          }
-                          _wasAligned = isAligned;
+                            if (isAligned && !_wasAligned) {
+                              HapticFeedback.mediumImpact();
+                            }
+                            _wasAligned = isAligned;
 
-                          return Semantics(
-                            liveRegion: true,
-                            label: isAligned
-                                ? 'Facing the Qibla'
-                                : '$difference degrees off — turn ${difference > 180 ? "left" : "right"} to align',
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: _compass(
-                                _needleTurns,
-                                heading,
-                                difference,
-                                isAligned,
-                                theme,
-                                isDark,
+                            return Semantics(
+                              liveRegion: true,
+                              label: isAligned
+                                  ? 'Facing the Qibla'
+                                  : '$difference degrees off — turn ${difference > 180 ? "left" : "right"} to align',
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: _compass(
+                                  _needleTurns,
+                                  heading,
+                                  difference,
+                                  isAligned,
+                                  theme,
+                                  isDark,
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   /// 🌿 Header — unchanged, brand gradient regardless of theme
+  /// 🌿 Header — brand gradient regardless of theme
   Widget _header() {
+    final top = MediaQuery.of(context).padding.top;
+    final theme = Theme.of(context);
     final bearing = _qiblaDirection?.round();
     final subtitle = bearing == null
         ? 'Align your phone to face the Kaaba'
@@ -769,74 +777,97 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
             Positioned(right: -30, top: -50, child: circle(140, 0.08)),
             Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
-              child: Row(
+              padding: EdgeInsets.only(top: top),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // Same height and title style as the old AppBar.
+                  SizedBox(
+                    height: kToolbarHeight,
+                    child: Center(
+                      child: Text(
+                        'Qibla Direction',
+                        style:
+                            (theme.appBarTheme.titleTextStyle ??
+                                    theme.textTheme.titleLarge)
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+                    child: Row(
                       children: [
-                        const Text(
-                          'Find the Qibla',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            height: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.explore_rounded,
-                                size: 13,
-                                color: Colors.white,
+                              const Text(
+                                'Find the Qibla',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.2,
+                                ),
                               ),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.explore_rounded,
+                                      size: 13,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
+                        IconAction(
+                          label: 'Refresh location',
+                          onTap: _refreshLocation,
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white30),
+                            ),
+                            child: const Icon(
+                              Icons.my_location_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
+                        ),
                       ],
-                    ),
-                  ),
-                  IconAction(
-                    label: 'Refresh location',
-                    onTap: _refreshLocation,
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white30),
-                      ),
-                      child: const Icon(
-                        Icons.my_location_rounded,
-                        color: Colors.white,
-                        size: 22,
-                      ),
                     ),
                   ),
                 ],
