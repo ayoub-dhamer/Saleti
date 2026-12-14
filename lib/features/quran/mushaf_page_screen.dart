@@ -585,27 +585,9 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     return _currentPage == widget.endPage;
   }
 
-  AppBar _buildAppBar() {
-    return AppBar(
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      centerTitle: true,
-      backgroundColor: Colors.transparent,
-      foregroundColor: Colors.white,
-      iconTheme: const IconThemeData(color: Colors.white),
-      systemOverlayStyle: SystemUiOverlayStyle.light,
-      title: const Text(
-        'Al-Qur\'an',
-        style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-      ),
-      // same horizontal gradient as the header, so they blend
-      flexibleSpace: Container(
-        decoration: const BoxDecoration(gradient: _brandGradient),
-      ),
-    );
-  }
-
-  Widget _buildSecondHeader() {
+  Widget _header() {
+    final top = MediaQuery.of(context).padding.top;
+    final theme = Theme.of(context);
     final isBookmarked = _bookmarkedPages.contains(_currentPage);
     final surahName = _getSurahNameFromPage(_currentPage);
 
@@ -638,145 +620,189 @@ class _MushafPageScreenState extends State<MushafPageScreen>
             Positioned(right: -30, top: -50, child: circle(130, 0.08)),
             Positioned(left: -24, bottom: -56, child: circle(110, 0.06)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 2, 14, 16),
-              child: Row(
+              padding: EdgeInsets.only(top: top),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // Same height and title style as the old AppBar,
+                  // with its back button.
+                  SizedBox(
+                    height: kToolbarHeight,
+                    child: Stack(
+                      alignment: Alignment.center,
                       children: [
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          transitionBuilder: (child, anim) =>
-                              FadeTransition(opacity: anim, child: child),
-                          child: Text(
-                            surahName,
-                            key: ValueKey(surahName),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              height: 1.2,
-                            ),
-                          ),
+                        Text(
+                          'Al-Qur\'an',
+                          style:
+                              (theme.appBarTheme.titleTextStyle ??
+                                      theme.textTheme.titleLarge)
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
                         ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.auto_stories_rounded,
-                                size: 13,
+                        if (Navigator.of(context).canPop())
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: IconButton(
+                              tooltip: 'Back',
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
                                 color: Colors.white,
                               ),
-                              const SizedBox(width: 5),
-                              Text(
-                                'Page $_currentPage / 604',
-                                textDirection: TextDirection.ltr,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
+                              // maybePop respects the Khatm PopScope flush.
+                              onPressed: () => Navigator.of(context).maybePop(),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 2, 14, 16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 200),
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(opacity: anim, child: child),
+                                child: Text(
+                                  surahName,
+                                  key: ValueKey(surahName),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.auto_stories_rounded,
+                                      size: 13,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      'Page $_currentPage / 604',
+                                      textDirection: TextDirection.ltr,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconAction(
-                    label: 'Full screen',
-                    onTap: () => _toggleLectureMode(true),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white30),
-                      ),
-                      child: const Icon(
-                        Icons.fullscreen_rounded,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      _toggleBookmark(_currentPage);
-                    },
-                    child: TweenAnimationBuilder<double>(
-                      key: ValueKey(isBookmarked),
-                      tween: Tween(begin: 0.8, end: 1.0),
-                      duration: const Duration(milliseconds: 280),
-                      curve: Curves.elasticOut,
-                      builder: (context, scale, child) =>
-                          Transform.scale(scale: scale, child: child),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isBookmarked
-                              ? Colors.amber.shade400
-                              : Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(30),
-                          border: Border.all(
-                            color: isBookmarked
-                                ? Colors.transparent
-                                : Colors.white30,
-                          ),
-                          boxShadow: isBookmarked
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.amber.withValues(alpha: 0.4),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isBookmarked
-                                  ? Icons.bookmark_rounded
-                                  : Icons.bookmark_outline_rounded,
-                              size: 18,
-                              color: isBookmarked ? Colors.black : Colors.white,
+                        const SizedBox(width: 8),
+                        IconAction(
+                          label: 'Full screen',
+                          onTap: () => _toggleLectureMode(true),
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white30),
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              isBookmarked ? 'Saved' : 'Save',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
+                            child: const Icon(
+                              Icons.fullscreen_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _toggleBookmark(_currentPage);
+                          },
+                          child: TweenAnimationBuilder<double>(
+                            key: ValueKey(isBookmarked),
+                            tween: Tween(begin: 0.8, end: 1.0),
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.elasticOut,
+                            builder: (context, scale, child) =>
+                                Transform.scale(scale: scale, child: child),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 250),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
                                 color: isBookmarked
-                                    ? Colors.black
-                                    : Colors.white,
+                                    ? Colors.amber.shade400
+                                    : Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(30),
+                                border: Border.all(
+                                  color: isBookmarked
+                                      ? Colors.transparent
+                                      : Colors.white30,
+                                ),
+                                boxShadow: isBookmarked
+                                    ? [
+                                        BoxShadow(
+                                          color: Colors.amber.withValues(
+                                            alpha: 0.4,
+                                          ),
+                                          blurRadius: 10,
+                                          offset: const Offset(0, 3),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isBookmarked
+                                        ? Icons.bookmark_rounded
+                                        : Icons.bookmark_outline_rounded,
+                                    size: 18,
+                                    color: isBookmarked
+                                        ? Colors.black
+                                        : Colors.white,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    isBookmarked ? 'Saved' : 'Save',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: isBookmarked
+                                          ? Colors.black
+                                          : Colors.white,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ],
@@ -1020,34 +1046,36 @@ class _MushafPageScreenState extends State<MushafPageScreen>
             // Use theme scaffold background color instead of hardcoded black
             backgroundColor: theme.scaffoldBackgroundColor,
 
-            appBar: _isLectureMode ? null : _buildAppBar(),
-
-            body: Column(
-              children: [
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 280),
-
-                  curve: Curves.easeOutCubic,
-
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 220),
-
-                    opacity: _isLectureMode ? 0 : 1,
-
-                    child: _isLectureMode
-                        ? const SizedBox.shrink()
-                        : _buildSecondHeader(),
+            body: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: _isLectureMode
+                  ? (isDarkMode
+                        ? SystemUiOverlayStyle.light
+                        : SystemUiOverlayStyle.dark)
+                  : SystemUiOverlayStyle.light,
+              child: Column(
+                children: [
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 220),
+                      opacity: _isLectureMode ? 0 : 1,
+                      child: _isLectureMode
+                          ? const SizedBox.shrink()
+                          : _header(),
+                    ),
                   ),
-                ),
-
-                Expanded(
-                  child: Container(
-                    color: theme.scaffoldBackgroundColor,
-
-                    child: _buildReadingArea(lectureTextColor, lectureBgColor),
+                  Expanded(
+                    child: Container(
+                      color: theme.scaffoldBackgroundColor,
+                      child: _buildReadingArea(
+                        lectureTextColor,
+                        lectureBgColor,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
 
@@ -1139,7 +1167,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
                 child: _AnimatedActionButton(
                   label: 'Restart Cycle',
-
+                  icon: Icons.refresh_rounded,
                   onTap: () async {
                     final confirm = await _confirm(
                       icon: Icons.refresh_rounded,
@@ -1212,6 +1240,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                       height: 35,
                       child: _AnimatedActionButton(
                         label: 'Count Recitation',
+                        icon: Icons.check_rounded,
                         onTap: () async {
                           final confirm = await _confirm(
                             icon: Icons.check_circle_outline_rounded,

@@ -7,13 +7,17 @@ const Color _green2 = Color(0xFF4FC3A1);
 const LinearGradient _gradient = LinearGradient(colors: [_green, _green2]);
 
 /// Shared merged header: gradient runs under the status bar, with a back button.
+/// Shared merged header: one gradient block under the status bar, with a
+/// toolbar-height title strip (and back button) above the header content.
 Widget _licenseHeader(
   BuildContext context, {
+  required String barTitle,
   required String title,
   required String pill,
   required IconData icon,
 }) {
   final top = MediaQuery.of(context).padding.top;
+  final theme = Theme.of(context);
 
   Widget circle(double size, double alpha) => Container(
     width: size,
@@ -44,68 +48,95 @@ Widget _licenseHeader(
           Positioned(right: -30, top: -50, child: circle(140, 0.08)),
           Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
           Padding(
-            padding: EdgeInsets.fromLTRB(10, top + 8, 18, 22),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+            padding: EdgeInsets.only(top: top),
+            child: Column(
               children: [
-                IconButton(
-                  tooltip: 'Back',
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    Navigator.maybePop(context);
-                  },
-                  icon: const Icon(
-                    Icons.arrow_back_rounded,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                // Same height and title style as an AppBar, with back button.
+                SizedBox(
+                  height: kToolbarHeight,
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
                       Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          height: 1.2,
-                        ),
+                        barTitle,
+                        style:
+                            (theme.appBarTheme.titleTextStyle ??
+                                    theme.textTheme.titleLarge)
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
                       ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          pill,
-                          style: const TextStyle(
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconButton(
+                          tooltip: 'Back',
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            Navigator.maybePop(context);
+                          },
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
                             color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white30),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 26,
+                                fontWeight: FontWeight.bold,
+                                height: 1.2,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                pill,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white30),
+                        ),
+                        child: Icon(icon, color: Colors.white, size: 22),
+                      ),
+                    ],
                   ),
-                  child: Icon(icon, color: Colors.white, size: 22),
                 ),
               ],
             ),
@@ -180,6 +211,7 @@ class _LicensesScreenState extends State<LicensesScreen> {
           children: [
             _licenseHeader(
               context,
+              barTitle: 'Licenses',
               title: 'Open-source licenses',
               pill: _loading ? 'Loading…' : '${_packages.length} packages',
               icon: Icons.description_rounded,
@@ -429,6 +461,7 @@ class _LicenseDetailScreen extends StatelessWidget {
           children: [
             _licenseHeader(
               context,
+              barTitle: 'License details',
               title: name,
               pill:
                   '${licenses.length} ${licenses.length == 1 ? 'license' : 'licenses'}',

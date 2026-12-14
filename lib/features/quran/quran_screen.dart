@@ -235,7 +235,7 @@ class _QuranScreenState extends State<QuranScreen> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 4, 18, 18),
+                    padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
                     child: Row(
                       children: [
                         Expanded(
