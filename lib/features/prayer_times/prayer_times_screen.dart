@@ -747,7 +747,6 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
             _header(hijri, theme),
             Expanded(
               child: ListView(
-                physics: const BouncingScrollPhysics(),
                 padding: EdgeInsets.only(
                   bottom: MediaQuery.of(context).padding.bottom + 24,
                 ),

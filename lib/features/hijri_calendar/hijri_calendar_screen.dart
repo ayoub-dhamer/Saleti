@@ -120,7 +120,6 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
             _bigHeader(),
             Expanded(
               child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
                 child: Column(
                   children: [

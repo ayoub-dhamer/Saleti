@@ -225,7 +225,6 @@ class _LicensesScreenState extends State<LicensesScreen> {
                   : names.isEmpty
                   ? _empty(theme)
                   : ListView.builder(
-                      physics: const BouncingScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                       itemCount: names.length,
                       itemBuilder: (context, i) => _packageTile(
@@ -469,7 +468,6 @@ class _LicenseDetailScreen extends StatelessWidget {
             ),
             Expanded(
               child: ListView.builder(
-                physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
                 itemCount: licenses.length,
                 itemBuilder: (context, i) => Container(

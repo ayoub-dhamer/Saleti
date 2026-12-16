@@ -170,7 +170,6 @@ class CreditsScreen extends StatelessWidget {
             _header(context),
             Expanded(
               child: ListView.builder(
-                physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
                 itemCount: sections.length,
                 itemBuilder: (context, i) => TweenAnimationBuilder<double>(

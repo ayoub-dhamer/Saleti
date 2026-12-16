@@ -272,43 +272,29 @@ class _KhatmScreenState extends State<KhatmScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        title: const Text(
-          'Qur\'an Khatm',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        // same horizontal gradient as the header, so they blend
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(gradient: _brandGradient),
-        ),
-      ),
-      body: Column(
-        children: [
-          _Header(
-            subtitle: a == null
-                ? 'Track and complete the Qur\'an with a yearly plan'
-                : '${a.year}  ·  ${a.completedCycles}/${a.targetCompletions} cycles',
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-              children: [
-                a != null
-                    ? _activeYearCard(theme, isDark)
-                    : _noPlanCard(theme, isDark),
-                const SizedBox(height: 12),
-                _historySection(theme, isDark),
-              ],
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Column(
+          children: [
+            _Header(
+              subtitle: a == null
+                  ? 'Track and complete the Qur\'an with a yearly plan'
+                  : '${a.year}  ·  ${a.completedCycles}/${a.targetCompletions} cycles',
             ),
-          ),
-        ],
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                children: [
+                  a != null
+                      ? _activeYearCard(theme, isDark)
+                      : _noPlanCard(theme, isDark),
+                  const SizedBox(height: 12),
+                  _historySection(theme, isDark),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1929,6 +1915,9 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
+    final theme = Theme.of(context);
+
     Widget circle(double size, double alpha) => Container(
       width: size,
       height: size,
@@ -1958,55 +1947,94 @@ class _Header extends StatelessWidget {
             Positioned(right: -30, top: -50, child: circle(140, 0.08)),
             Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
-              child: Row(
+              padding: EdgeInsets.only(top: top),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // Same height and title style as the old AppBar,
+                  // with its back button.
+                  SizedBox(
+                    height: kToolbarHeight,
+                    child: Stack(
+                      alignment: Alignment.center,
                       children: [
-                        const Text(
-                          'Your Khatm Journey',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            height: 1.2,
-                          ),
+                        Text(
+                          'Qur\'an Khatm',
+                          style:
+                              (theme.appBarTheme.titleTextStyle ??
+                                      theme.textTheme.titleLarge)
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
                         ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            subtitle,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                        if (Navigator.of(context).canPop())
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: IconButton(
+                              tooltip: 'Back',
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.white,
+                              ),
+                              onPressed: () => Navigator.of(context).maybePop(),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white30),
-                    ),
-                    child: const Icon(
-                      Icons.auto_stories_rounded,
-                      color: Colors.white,
-                      size: 22,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Your Khatm Journey',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  subtitle,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white30),
+                          ),
+                          child: const Icon(
+                            Icons.auto_stories_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],

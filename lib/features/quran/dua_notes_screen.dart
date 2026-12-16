@@ -29,6 +29,10 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
   PageController? _pageController;
   int _galleryIndex = 0;
 
+  // True while a vertical drag is happening on a card's text, so the
+  // PageView doesn't steal the gesture.
+  final ValueNotifier<bool> _lockPaging = ValueNotifier(false);
+
   static const String _storageKeyV2 = 'dua_notes_v2';
   static const double _minFontSize = 14;
   static const double _maxFontSize = 34;
@@ -56,6 +60,7 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
   void dispose() {
     WakelockPlus.disable();
     _pageController?.dispose();
+    _lockPaging.dispose();
     super.dispose();
   }
 
@@ -276,7 +281,7 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
     final id = dua?.id;
     showGeneralDialog(
       context: context,
-      barrierDismissible: true,
+      barrierDismissible: false,
       barrierLabel: dua == null ? 'Add Dua' : 'Edit Dua',
       barrierColor: Colors.black.withValues(alpha: 0.5),
       transitionDuration: const Duration(milliseconds: 250),
@@ -713,60 +718,27 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
       },
       child: Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
-
-        appBar: AppBar(
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          centerTitle: true,
-          backgroundColor: Colors.transparent,
-          foregroundColor: Colors.white,
-          systemOverlayStyle: SystemUiOverlayStyle.light,
-          title: const Text(
-            "Du'a Journal",
-            style: TextStyle(
-              fontFamily: arabicFont,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          leading: _isGalleryMode
-              ? IconButton(
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  onPressed: _exitGalleryMode,
-                )
-              : null,
-          flexibleSpace: Container(
-            decoration: const BoxDecoration(
-              // same horizontal gradient as the header, so they blend
-              gradient: LinearGradient(colors: [primaryGreen, secondaryGreen]),
-            ),
-          ),
-          actions: [
-            if (_isGalleryMode)
-              IconButton(
-                icon: const Icon(Icons.view_agenda_outlined),
-                onPressed: _exitGalleryMode,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light,
+          child: Column(
+            children: [
+              _header(),
+              if (!_isGalleryMode &&
+                  (_duaList.isNotEmpty || _categories.isNotEmpty))
+                _categoryBar(theme, isDark),
+              Expanded(
+                child: IndexedStack(
+                  index: _isGalleryMode ? 1 : 0,
+                  children: [
+                    _listView(theme, isDark),
+                    _isGalleryMode
+                        ? _galleryView(theme, isDark)
+                        : const SizedBox.shrink(),
+                  ],
+                ),
               ),
-          ],
-        ),
-        body: Column(
-          children: [
-            if (!_isGalleryMode) _header(),
-            if (!_isGalleryMode &&
-                (_duaList.isNotEmpty || _categories.isNotEmpty))
-              _categoryBar(theme, isDark),
-            Expanded(
-              child: IndexedStack(
-                index: _isGalleryMode ? 1 : 0,
-                children: [
-                  _listView(theme, isDark),
-                  _isGalleryMode
-                      ? _galleryView(theme, isDark)
-                      : const SizedBox.shrink(),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -782,6 +754,9 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
   }
 
   Widget _header() {
+    final top = MediaQuery.of(context).padding.top;
+    final theme = Theme.of(context);
+
     final withCounter = _duaList.where((d) => d.hasCounter).length;
     final subtitle = _duaList.isEmpty
         ? 'Heartfelt whispers'
@@ -797,7 +772,10 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
       ),
     );
 
+    final showBack = _isGalleryMode || Navigator.of(context).canPop();
+
     return Container(
+      width: double.infinity,
       decoration: BoxDecoration(
         gradient: const LinearGradient(colors: [primaryGreen, secondaryGreen]),
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
@@ -813,95 +791,153 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
         child: Stack(
           children: [
-            //Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
+            Positioned(right: -30, top: -50, child: circle(140, 0.08)),
+            Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 16, 24),
-              child: Row(
+              padding: EdgeInsets.only(top: top),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // ── Title row (same as Khatm) ──
+                  SizedBox(
+                    height: kToolbarHeight,
+                    child: Stack(
+                      alignment: Alignment.center,
                       children: [
-                        const Text(
-                          "Personal Du'as",
-                          style: TextStyle(
-                            fontFamily: arabicFont,
-                            color: Colors.white,
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            height: 1.2,
-                          ),
+                        Text(
+                          "Du'a Journal",
+                          style:
+                              (theme.appBarTheme.titleTextStyle ??
+                                      theme.textTheme.titleLarge)
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
                         ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            subtitle,
-                            style: const TextStyle(
-                              fontFamily: arabicFont,
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                        if (showBack)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: IconButton(
+                              tooltip: 'Back',
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.white,
+                              ),
+                              onPressed: _isGalleryMode
+                                  ? _exitGalleryMode
+                                  : () => Navigator.of(context).maybePop(),
                             ),
                           ),
-                        ),
+                        if (_isGalleryMode)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: IconButton(
+                              tooltip: 'List view',
+                              icon: const Icon(
+                                Icons.view_agenda_outlined,
+                                color: Colors.white,
+                              ),
+                              onPressed: _exitGalleryMode,
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconAction(
-                        label: 'Open gallery view',
-                        onTap: () {
-                          if (_visible.isEmpty) return;
-                          HapticFeedback.selectionClick();
-                          _openGallery(_visible.length - 1);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white30),
+
+                  // ── Big title + actions (list mode only) ──
+                  if (!_isGalleryMode)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 6, 16, 24),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  "Personal Du'as",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    subtitle,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.auto_stories_rounded,
-                            color: Colors.white,
-                            size: 22,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconAction(
+                                label: 'Open gallery view',
+                                onTap: () {
+                                  if (_visible.isEmpty) return;
+                                  HapticFeedback.selectionClick();
+                                  _openGallery(_visible.length - 1);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white30),
+                                  ),
+                                  child: const Icon(
+                                    Icons.auto_stories_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              IconAction(
+                                label: "Add a new dua",
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  _showEditor();
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white30),
+                                  ),
+                                  child: const Icon(
+                                    Icons.add_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      IconAction(
-                        label: "Add a new dua",
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          _showEditor();
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white30),
-                          ),
-                          child: const Icon(
-                            Icons.add_rounded,
-                            color: Colors.white,
-                            size: 22,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    )
+                  else
+                    const SizedBox(
+                      height: 12,
+                    ), // breathing room under the slim bar
                 ],
               ),
             ),
@@ -1263,15 +1299,21 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
           child: _galleryIndicator(visible.length, theme, isDark),
         ),
         Expanded(
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: visible.length,
-            onPageChanged: (i) => setState(() => _galleryIndex = i),
-            itemBuilder: (_, i) => AnimatedScale(
-              scale: i == _galleryIndex ? 1.0 : 0.95,
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOutCubic,
-              child: _galleryCard(visible[i], theme, isDark),
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _lockPaging,
+            builder: (_, locked, _) => PageView.builder(
+              controller: _pageController,
+              physics: locked
+                  ? const NeverScrollableScrollPhysics()
+                  : const PageScrollPhysics(),
+              itemCount: visible.length,
+              onPageChanged: (i) => setState(() => _galleryIndex = i),
+              itemBuilder: (_, i) => AnimatedScale(
+                scale: i == _galleryIndex ? 1.0 : 0.95,
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOutCubic,
+                child: _galleryCard(visible[i], theme, isDark),
+              ),
             ),
           ),
         ),
@@ -1492,6 +1534,7 @@ class _DuaNotesScreenState extends State<DuaNotesScreen> {
               fontSize: dua.fontSize,
               color: theme.textTheme.bodyLarge?.color,
               fadeColor: theme.cardColor,
+              lockPaging: _lockPaging,
             ),
           ),
           // fading divider
@@ -2259,6 +2302,7 @@ class _ScrollableDuaText extends StatefulWidget {
   final double fontSize;
   final Color? color;
   final Color fadeColor;
+  final ValueNotifier<bool> lockPaging;
 
   const _ScrollableDuaText({
     super.key,
@@ -2266,6 +2310,7 @@ class _ScrollableDuaText extends StatefulWidget {
     required this.fontSize,
     required this.color,
     required this.fadeColor,
+    required this.lockPaging,
   });
 
   @override
@@ -2275,6 +2320,8 @@ class _ScrollableDuaText extends StatefulWidget {
 class _ScrollableDuaTextState extends State<_ScrollableDuaText> {
   final ScrollController _controller = ScrollController();
   bool _moreBelow = false;
+  Offset? _downPos;
+  bool _decided = false;
 
   @override
   void initState() {
@@ -2287,6 +2334,31 @@ class _ScrollableDuaTextState extends State<_ScrollableDuaText> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onPointerDown(PointerDownEvent e) {
+    _downPos = e.position;
+    _decided = false;
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    final start = _downPos;
+    if (start == null || _decided) return;
+    final d = e.position - start;
+    if (d.distance < 6) return; // wait until the direction is clear
+    _decided = true;
+
+    final scrollable =
+        _controller.hasClients && _controller.position.maxScrollExtent > 0;
+    if (scrollable && d.dy.abs() > d.dx.abs() * 1.2) {
+      widget.lockPaging.value = true; // vertical intent: freeze paging
+    }
+  }
+
+  void _release() {
+    _downPos = null;
+    _decided = false;
+    if (widget.lockPaging.value) widget.lockPaging.value = false;
   }
 
   void _update() {
@@ -2308,29 +2380,36 @@ class _ScrollableDuaTextState extends State<_ScrollableDuaText> {
         builder: (context, constraints) {
           return Stack(
             children: [
-              Scrollbar(
-                controller: _controller,
-                thumbVisibility: true,
-                child: SingleChildScrollView(
+              Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: _onPointerDown,
+                onPointerMove: _onPointerMove,
+                onPointerUp: (_) => _release(),
+                onPointerCancel: (_) => _release(),
+                child: Scrollbar(
                   controller: _controller,
-                  physics: const BouncingScrollPhysics(),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Text(
-                          widget.text,
-                          textAlign: TextAlign.center,
-                          textDirection: TextDirection.rtl,
-                          style: TextStyle(
-                            fontFamily: 'Amiri',
-                            fontSize: widget.fontSize,
-                            fontWeight: FontWeight.w700,
-                            height: 1.9,
-                            color: widget.color,
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    controller: _controller,
+                    physics: const BouncingScrollPhysics(),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            widget.text,
+                            textAlign: TextAlign.center,
+                            textDirection: TextDirection.rtl,
+                            style: TextStyle(
+                              fontFamily: 'Amiri',
+                              fontSize: widget.fontSize,
+                              fontWeight: FontWeight.w700,
+                              height: 1.9,
+                              color: widget.color,
+                            ),
                           ),
                         ),
                       ),

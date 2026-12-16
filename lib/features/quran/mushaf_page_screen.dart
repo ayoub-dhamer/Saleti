@@ -79,6 +79,9 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
   KhatmYear? _khatmYear;
 
+  // One size for every surah name in the footer ("Next" and current).
+  static const double _footerNameSize = 9.5;
+
   static const Color primaryGreen = Color(0xFF1FA45B);
 
   static const Color secondaryGreen = Color(0xFF4FC3A1);
@@ -589,7 +592,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     final top = MediaQuery.of(context).padding.top;
     final theme = Theme.of(context);
     final isBookmarked = _bookmarkedPages.contains(_currentPage);
-    final surahName = _getSurahNameFromPage(_currentPage);
 
     Widget circle(double size, double alpha) => Container(
       width: size,
@@ -661,58 +663,38 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                     child: Row(
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 200),
-                                transitionBuilder: (child, anim) =>
-                                    FadeTransition(opacity: anim, child: child),
-                                child: Text(
-                                  surahName,
-                                  key: ValueKey(surahName),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.auto_stories_rounded,
+                                    size: 13,
                                     color: Colors.white,
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.bold,
-                                    height: 1.2,
                                   ),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.18),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.auto_stories_rounded,
-                                      size: 13,
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Page $_currentPage / 604',
+                                    textDirection: TextDirection.ltr,
+                                    style: const TextStyle(
                                       color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
                                     ),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      'Page $_currentPage / 604',
-                                      textDirection: TextDirection.ltr,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -734,7 +716,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                           ),
                         ),
                         const SizedBox(width: 8),
-                        GestureDetector(
+                        IconAction(
+                          label: isBookmarked
+                              ? 'Remove bookmark'
+                              : 'Bookmark this page',
                           onTap: () {
                             HapticFeedback.selectionClick();
                             _toggleBookmark(_currentPage);
@@ -748,15 +733,12 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                 Transform.scale(scale: scale, child: child),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 250),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
+                              padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
                                 color: isBookmarked
                                     ? Colors.amber.shade400
-                                    : Colors.white.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(30),
+                                    : Colors.white.withValues(alpha: 0.18),
+                                shape: BoxShape.circle,
                                 border: Border.all(
                                   color: isBookmarked
                                       ? Colors.transparent
@@ -774,30 +756,14 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                       ]
                                     : null,
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    isBookmarked
-                                        ? Icons.bookmark_rounded
-                                        : Icons.bookmark_outline_rounded,
-                                    size: 18,
-                                    color: isBookmarked
-                                        ? Colors.black
-                                        : Colors.white,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    isBookmarked ? 'Saved' : 'Save',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                      color: isBookmarked
-                                          ? Colors.black
-                                          : Colors.white,
-                                    ),
-                                  ),
-                                ],
+                              child: Icon(
+                                isBookmarked
+                                    ? Icons.bookmark_rounded
+                                    : Icons.bookmark_outline_rounded,
+                                size: 22,
+                                color: isBookmarked
+                                    ? Colors.black
+                                    : Colors.white,
                               ),
                             ),
                           ),
@@ -1355,21 +1321,15 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                         const SizedBox(width: 5),
 
                         Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-
-                            child: Text(
-                              nextSurah,
-
-                              maxLines: 1,
-
-                              style: const TextStyle(
-                                color: Colors.white,
-
-                                fontSize: 9.5,
-
-                                fontWeight: FontWeight.w600,
-                              ),
+                          child: Text(
+                            nextSurah,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textScaler: TextScaler.noScaling,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: _footerNameSize,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -1577,79 +1537,70 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     );
   }
 
-  ({String label, Color color})? _khatmPaceLabelAndColor() {
+  ({String label, Color color, IconData icon})? _khatmPaceLabelAndColor() {
     final diff = _khatmPaceDiff;
-
     if (diff == null) return null;
 
     final bool isAhead = diff > 0;
-
     final bool isBehind = diff < 0;
 
-    // CHANGED: these now color a small icon only, not the label text itself,
-
-    // so they can stay vivid without needing to double as body-text contrast.
-
     final Color color = isBehind
-        ? const Color(0xFFFF8A80) //  bright coral — reads clearly on green/teal
+        ? const Color(0xFFFF8A80) // coral
         : isAhead
-        ? const Color(0xFFFFD54F) //  gold — reads clearly on green/teal
-        : Colors
-              .white; //  CHANGED: was a lime-green that nearly matched the background
+        ? const Color(0xFFFFD54F) // gold
+        : Colors.white;
+
+    final IconData icon = isBehind
+        ? Icons.trending_down_rounded
+        : isAhead
+        ? Icons.trending_up_rounded
+        : Icons.flag_rounded;
+
     final String label = isAhead
         ? '$diff ${diff == 1 ? 'page' : 'pages'} ahead'
         : isBehind
         ? '${diff.abs()} ${diff.abs() == 1 ? 'page' : 'pages'} behind'
         : 'On track';
 
-    return (label: label, color: color);
+    return (label: label, color: color, icon: icon);
   }
 
   Widget _buildKhatmPaceText() {
     final data = _khatmPaceLabelAndColor();
-
     if (data == null) return const SizedBox.shrink();
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 250),
-
-      transitionBuilder: (child, anim) =>
-          FadeTransition(opacity: anim, child: child),
-
-      child: Row(
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: ScaleTransition(scale: anim, child: child),
+      ),
+      child: Container(
         key: ValueKey(data.label),
-
-        mainAxisSize: MainAxisSize.min,
-
-        children: [
-          const SizedBox(width: 4),
-
-          Text(
-            data.label,
-
-            style: const TextStyle(
-              fontSize: 9.5,
-
-              fontWeight: FontWeight.bold,
-
-              letterSpacing: 0.3,
-
-              color: Colors
-                  .white, //  CHANGED: always solid white now, not color-coded — guarantees readability against the gradient regardless of status
-              decoration: TextDecoration.none,
-
-              shadows: [
-                Shadow(
-                  color: Colors.black38,
-
-                  blurRadius: 3,
-
-                  offset: Offset(0, 1),
-                ), //  ADD: lifts the text off the brightest part of the gradient
-              ],
+        height: 18,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: data.color.withValues(alpha: 0.6)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(data.icon, size: 12, color: data.color),
+            const SizedBox(width: 4),
+            Text(
+              data.label,
+              style: const TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+                color: Colors.white,
+                decoration: TextDecoration.none,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1677,30 +1628,16 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
         children: [
           Flexible(
-            // CHANGED: was maxLines:1 + overflow:ellipsis, which cut names off.
-
-            // FittedBox shrinks the whole name to fit instead, so it's always
-
-            // fully readable — just smaller on tighter badges.
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-
-              alignment: Alignment.centerRight,
-
-              child: Text(
-                name,
-
-                maxLines: 1,
-
-                textAlign: TextAlign.right,
-
-                style: const TextStyle(
-                  color: Colors.white,
-
-                  fontSize: 9.5,
-
-                  fontWeight: FontWeight.w600,
-                ),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.right,
+              textScaler: TextScaler.noScaling,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: _footerNameSize,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -1725,7 +1662,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     final progress = total == 0 ? 0.0 : (current / total).clamp(0.0, 1.0);
 
     return SizedBox(
-      width: 46,
+      width: 23, // was 46
       height: 12,
       child: Stack(
         alignment: Alignment.center,
@@ -1743,14 +1680,21 @@ class _MushafPageScreenState extends State<MushafPageScreen>
               minHeight: 12,
             ),
           ),
-          Text(
-            '$current/$total',
-            textDirection: TextDirection.ltr,
-            style: const TextStyle(
-              fontSize: 7,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF0B3D22),
-              height: 1,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$current/$total',
+                textDirection: TextDirection.ltr,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  fontSize: 7,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0B3D22),
+                  height: 1,
+                ),
+              ),
             ),
           ),
         ],

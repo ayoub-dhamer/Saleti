@@ -890,58 +890,44 @@ class _SurahGoalsScreenState extends State<SurahGoalsScreen>
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        title: const Text(
-          'Surah Goals',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        // same horizontal gradient as the header, so they blend
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(gradient: _brandGradient),
-        ),
-      ),
-      body: Column(
-        children: [
-          _Header(
-            onAdd: _addGoal,
-            goalCount: _goals.length,
-            activeCount: _activeGoals.length,
-            completedCount: _completedGoals.length,
-          ),
-          _tabBar(theme, isDark),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _goalsList(
-                  _activeGoals,
-                  tabIndex: 0,
-                  theme: theme,
-                  isDark: isDark,
-                ),
-                _goalsList(
-                  _completedGoals,
-                  tabIndex: 1,
-                  theme: theme,
-                  isDark: isDark,
-                ),
-                _goalsList(
-                  _expiredGoals,
-                  tabIndex: 2,
-                  theme: theme,
-                  isDark: isDark,
-                ),
-              ],
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Column(
+          children: [
+            _Header(
+              onAdd: _addGoal,
+              goalCount: _goals.length,
+              activeCount: _activeGoals.length,
+              completedCount: _completedGoals.length,
             ),
-          ),
-        ],
+            _tabBar(theme, isDark),
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  _goalsList(
+                    _activeGoals,
+                    tabIndex: 0,
+                    theme: theme,
+                    isDark: isDark,
+                  ),
+                  _goalsList(
+                    _completedGoals,
+                    tabIndex: 1,
+                    theme: theme,
+                    isDark: isDark,
+                  ),
+                  _goalsList(
+                    _expiredGoals,
+                    tabIndex: 2,
+                    theme: theme,
+                    isDark: isDark,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1089,6 +1075,9 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
+    final theme = Theme.of(context);
+
     Widget circle(double size, double alpha) => Container(
       width: size,
       height: size,
@@ -1122,62 +1111,99 @@ class _Header extends StatelessWidget {
             Positioned(right: -30, top: -50, child: circle(140, 0.08)),
             Positioned(left: -24, bottom: -56, child: circle(120, 0.06)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
-              child: Row(
+              padding: EdgeInsets.only(top: top),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  SizedBox(
+                    height: kToolbarHeight,
+                    child: Stack(
+                      alignment: Alignment.center,
                       children: [
-                        const Text(
-                          'Your Goals',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            height: 1.2,
+                        Text(
+                          'Surah Goals',
+                          style:
+                              (theme.appBarTheme.titleTextStyle ??
+                                      theme.textTheme.titleLarge)
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                        ),
+                        if (Navigator.of(context).canPop())
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: IconButton(
+                              tooltip: 'Back',
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.white,
+                              ),
+                              onPressed: () => Navigator.of(context).maybePop(),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 6, 18, 24),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Your Goals',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  subtitle,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            subtitle,
-                            style: const TextStyle(
+                        IconAction(
+                          label: 'Add a new surah goal',
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            onAdd();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white30),
+                            ),
+                            child: const Icon(
+                              Icons.add_rounded,
                               color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                              size: 22,
                             ),
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                  IconAction(
-                    label: 'Add a new surah goal',
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onAdd();
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white30),
-                      ),
-                      child: const Icon(
-                        Icons.add_rounded,
-                        color: Colors.white,
-                        size: 22,
-                      ),
                     ),
                   ),
                 ],

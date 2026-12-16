@@ -712,7 +712,6 @@ class _OnboardingPage extends StatelessWidget {
   Widget _scrollCentered(Widget child) {
     return LayoutBuilder(
       builder: (context, c) => SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: c.maxHeight),
           child: Center(
