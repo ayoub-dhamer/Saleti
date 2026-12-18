@@ -23,8 +23,8 @@ class KhatmService {
 
   /// Get current active year
   Future<KhatmYear?> getActiveYear() async {
-    if (_activeYearCached != null) return _activeYearCached;
-
+    final cached = _activeYearCached;
+    if (cached != null && cached.isActive && cached.isInBox) return cached;
     final box = await _yearBox;
     final active = box.values.firstWhereOrNull((y) => y.isActive);
     _activeYearCached = active;
@@ -67,42 +67,34 @@ class KhatmService {
   }) async {
     final box = await _yearBox;
 
+    // Midnight-aligned start, so the day boundary doesn't depend on the
+    // time of day the plan was created.
+    final now = DateTime.now();
     final startDate = startFromYearStart
         ? DateTime(year, 1, 1)
-        : DateTime.now();
-    // CHANGED: use the same end-date rule as KhatmYear.planEndDate
-    final endDate = startFromYearStart
-        ? DateTime(year, 12, 31)
-        : () {
-            final targetYear = startDate.year + 1;
-            final daysInTargetMonth = DateTime(
-              targetYear,
-              startDate.month + 1,
-              0,
-            ).day;
-            final day = startDate.day > daysInTargetMonth
-                ? daysInTargetMonth
-                : startDate.day;
-            return DateTime(targetYear, startDate.month, day);
-          }();
+        : DateTime(now.year, now.month, now.day);
 
-    int remainingDays = endDate.difference(startDate).inDays + 1;
-    if (remainingDays <= 0) remainingDays = 1;
+    // Throwaway object, used only to get the plan length from the same
+    // rule (planLastDay / totalPlanDays) that every screen uses.
+    final plan = KhatmYear(
+      year: year,
+      targetCompletions: targetCompletions,
+      pagesPerDay: 0,
+      startDate: startDate,
+      startFromYearStart: startFromYearStart,
+    );
+    final pagesPerDay = ((604 * targetCompletions) / plan.totalPlanDays).ceil();
 
-    final pagesPerDay = ((604 * targetCompletions) / remainingDays).ceil();
+    // A new or restarted plan always starts reading from page 1 again,
+    // on both the new-year and reuse paths below.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('last_read_khatm');
 
-    KhatmYear? existing = box.values.firstWhereOrNull((y) => y.year == year);
+    final existing = box.values.firstWhereOrNull((y) => y.year == year);
 
-    // FIXED (polish #4): this deactivation used to run only in the
-    // brand-new-year path below — the reuse branch just under it
-    // (restarting a year that already has a record, e.g. a previous
-    // attempt at this same calendar year) activated that record without
-    // first deactivating whatever else was currently active, leaving two
-    // KhatmYear records simultaneously isActive at once. Moved above the
-    // branch so both paths share it. Skipped when the active year is the
-    // very record being reused — nothing else to deactivate there, and
-    // deactivating-then-immediately-reactivating the same record would
-    // just leave a narrow inconsistent window between the two saves.
+    // Shared by both paths: deactivate whatever else is currently active,
+    // so two records are never active at once. Skipped when the active year
+    // is the very record being reused.
     final active = await getActiveYear();
     if (active != null && active.year != year) {
       active.isActive = false;
@@ -118,10 +110,6 @@ class KhatmService {
         ..startFromYearStart = startFromYearStart
         ..isActive = true
         ..endDate = null
-        // FIXED (polish #4): was left untouched, so restarting a year
-        // kept whatever pagesReadTotal/completedCycles were recorded
-        // under its previous (now-superseded) plan, instead of the same
-        // fresh start a brand-new KhatmYear() gets below.
         ..pagesReadTotal = 0
         ..completedCycles = 0;
       await existing.save();
@@ -129,19 +117,9 @@ class KhatmService {
       return;
     }
 
-    final newYear = KhatmYear(
-      year: year,
-      targetCompletions: targetCompletions,
-      pagesPerDay: pagesPerDay,
-      startDate: startDate,
-      startFromYearStart: startFromYearStart,
-    );
-
-    await box.add(newYear);
-    _activeYearCached = newYear;
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('last_read_khatm');
+    plan.pagesPerDay = pagesPerDay;
+    await box.add(plan);
+    _activeYearCached = plan;
   }
 
   /// Log pages read
@@ -172,7 +150,7 @@ class KhatmService {
     }
 
     await active.save();
-    _activeYearCached = active;
+    _activeYearCached = active.isActive ? active : null;
 
     // Save daily log
     final logBox = await _logBox;
@@ -193,35 +171,20 @@ class KhatmService {
     }
   }
 
-  /// Pages ahead or behind
-  Future<int> pagesAheadOrBehind() async {
-    final active = await getActiveYear();
-    if (active == null) return 0;
-
-    final today = DateTime.now();
-    final daysElapsed = today.isBefore(active.startDate)
-        ? 0
-        : today.difference(active.startDate).inDays + 1;
-
-    final expectedPages = daysElapsed * active.pagesPerDay;
-    final actualPages = (active.completedCycles * 604) + active.pagesReadTotal;
-
-    return actualPages - expectedPages.clamp(0, 604 * active.targetCompletions);
-  }
-
   /// Auto close year if needed
   Future<void> rolloverIfNeeded() async {
     final active = await getActiveYear();
     if (active == null) return;
 
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     final totalPages = 604 * active.targetCompletions;
     final actualPages = (active.completedCycles * 604) + active.pagesReadTotal;
+    final finished = actualPages >= totalPages;
 
-    // CHANGED: was `now.year > active.year || actualPages >= totalPages`
-    if (now.isAfter(active.planEndDate) || actualPages >= totalPages) {
+    if (today.isAfter(active.planLastDay) || finished) {
       active.isActive = false;
-      active.endDate = now;
+      active.endDate = finished ? now : active.planLastDay;
       await active.save();
       _activeYearCached = null;
     }

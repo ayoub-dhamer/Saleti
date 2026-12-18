@@ -62,18 +62,48 @@ class KhatmYear extends HiveObject {
     this.startFromYearStart = false,
   });
 
-  DateTime get planEndDate {
-    if (startFromYearStart) return DateTime(year, 12, 31);
+  static DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 
-    // FIXED: previously DateTime(startDate.year + 1, startDate.month, startDate.day)
-    // silently rolled Feb 29 -> Mar 1 in non-leap target years. Clamp instead.
-    final targetYear = startDate.year + 1;
-    final daysInTargetMonth = DateTime(targetYear, startDate.month + 1, 0).day;
-    final day = startDate.day > daysInTargetMonth
-        ? daysInTargetMonth
-        : startDate.day;
-    return DateTime(targetYear, startDate.month, day);
+  // Calendar-day difference, immune to time of day and DST.
+  static int _daysBetween(DateTime a, DateTime b) => DateTime.utc(
+    b.year,
+    b.month,
+    b.day,
+  ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+
+  DateTime get planStartDay => _day(startDate);
+
+  /// Last plan day, INCLUSIVE.
+  DateTime get planLastDay {
+    if (startFromYearStart) return DateTime(year, 12, 31);
+    final s = planStartDay;
+    final ty = s.year + 1;
+    final dim = DateTime(ty, s.month + 1, 0).day;
+    final sameDayNextYear = DateTime(ty, s.month, s.day > dim ? dim : s.day);
+    return DateTime(
+      sameDayNextYear.year,
+      sameDayNextYear.month,
+      sameDayNextYear.day - 1,
+    );
   }
+
+  int get totalPlanDays => _daysBetween(planStartDay, planLastDay) + 1;
+
+  /// Today's day number in the plan (1 = first day).
+  int dayNumber(DateTime now) =>
+      (_daysBetween(planStartDay, now) + 1).clamp(0, totalPlanDays);
+
+  /// Pages you should have read by the end of today, spread evenly.
+  /// Pages that should be done by the END of yesterday. Today's reading
+  /// isn't due until the day is over.
+  int expectedPages(DateTime now) {
+    final completedDays = (dayNumber(now) - 1).clamp(0, totalPlanDays);
+    return ((targetCompletions * 604 * completedDays) / totalPlanDays).floor();
+  }
+
+  /// Days left including today (never below 1).
+  int daysRemaining(DateTime now) =>
+      (_daysBetween(now, planLastDay) + 1).clamp(1, totalPlanDays);
 }
 
 @HiveType(typeId: 21)
@@ -119,6 +149,8 @@ class _KhatmScreenState extends State<KhatmScreen> {
   List<KhatmYear> _history = [];
 
   int cyclePages = 604;
+
+  String _pages(int n) => '$n ${n == 1 ? 'page' : 'pages'}';
 
   @override
   void initState() {
@@ -308,9 +340,7 @@ class _KhatmScreenState extends State<KhatmScreen> {
     final pagesInCurrentCycle = a.pagesReadTotal.toDouble();
     final remainingPages = totalTargetPages - pagesReadInYear;
 
-    final now = DateTime.now();
-    final endDate = a.planEndDate;
-    final daysRemaining = endDate.difference(now).inDays.clamp(1, 9999);
+    final daysRemaining = a.daysRemaining(DateTime.now());
     final catchUpPagesPerDay = (remainingPages / daysRemaining).ceil();
 
     // Synchronous: _activeYear is already a live Hive object, so no
@@ -331,12 +361,12 @@ class _KhatmScreenState extends State<KhatmScreen> {
     switch (status) {
       case KhatmStatus.ahead:
         statusColor = primaryGreen;
-        statusLabel = 'Ahead by $diff pages';
+        statusLabel = 'Ahead by ${_pages(diff)}';
         statusIcon = Icons.trending_up_rounded;
         break;
       case KhatmStatus.behind:
         statusColor = Colors.red.shade600;
-        statusLabel = 'Behind by ${diff.abs()} pages';
+        statusLabel = 'Behind by ${_pages(diff.abs())}';
         statusIcon = Icons.trending_down_rounded;
         break;
       case KhatmStatus.onTrack:
@@ -541,7 +571,7 @@ class _KhatmScreenState extends State<KhatmScreen> {
                     if (status == KhatmStatus.behind) ...[
                       const SizedBox(height: 4),
                       Text(
-                        'Catch-up pace: $catchUpPagesPerDay pages/day',
+                        'Catch-up pace: ${_pages(catchUpPagesPerDay)}/day',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -832,39 +862,16 @@ class _KhatmScreenState extends State<KhatmScreen> {
   // just reading _activeYear's fields directly instead of going through
   // an async Hive lookup for data this screen already has in hand.
   int get _pagesAheadOrBehind {
-    final active = _activeYear;
-    if (active == null) return 0;
-
-    final today = DateTime.now();
-    final daysElapsed = today.isBefore(active.startDate)
-        ? 0
-        : today.difference(active.startDate).inDays + 1;
-
-    final expectedPages = daysElapsed * active.pagesPerDay;
-    final actualPages =
-        (active.completedCycles * cyclePages) + active.pagesReadTotal;
-
-    return actualPages -
-        expectedPages.clamp(0, cyclePages * active.targetCompletions);
+    final a = _activeYear;
+    if (a == null) return 0;
+    final actual = (a.completedCycles * cyclePages) + a.pagesReadTotal;
+    return actual - a.expectedPages(DateTime.now());
   }
 
   Widget _noPlanCard(ThemeData theme, bool isDark) {
     final now = DateTime.now().year;
 
-    final hasCurrentYearPlan =
-        (_activeYear != null && _activeYear!.year == now) ||
-        _history.any((y) => y.year == now);
-
-    bool currentYearFinished = false;
-    if (_activeYear != null && _activeYear!.year == now) {
-      final totalPagesInYear = _activeYear!.targetCompletions * cyclePages;
-      final pagesReadInYear =
-          (_activeYear!.completedCycles * cyclePages) +
-          _activeYear!.pagesReadTotal;
-      currentYearFinished = pagesReadInYear >= totalPagesInYear;
-    }
-
-    final canCreatePlan = !hasCurrentYearPlan || currentYearFinished;
+    final canCreatePlan = !_history.any((y) => y.year == now);
 
     return _card(
       theme: theme,
@@ -930,7 +937,8 @@ class _KhatmScreenState extends State<KhatmScreen> {
           Text(
             canCreatePlan
                 ? 'Create a yearly plan to track your Qur\'an reading.'
-                : 'You already have a Khatm record for $now. Finish or delete it to start a new one.',
+                : 'You already have a Khatm record for $now. '
+                      'Delete it from History below to start a new plan.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.55),
@@ -944,7 +952,7 @@ class _KhatmScreenState extends State<KhatmScreen> {
             child: Tooltip(
               message: canCreatePlan
                   ? 'Create a new plan'
-                  : 'Finish or delete the current year record first.',
+                  : 'Delete this year\'s record in History first.',
               child: Opacity(
                 opacity: canCreatePlan ? 1 : 0.55,
                 child: Container(
@@ -1267,7 +1275,7 @@ class _KhatmScreenState extends State<KhatmScreen> {
                                 _row(
                                   Icons.auto_stories_rounded,
                                   'Pages Read',
-                                  y.pagesReadTotal.toString(),
+                                  pagesReadInYear.toString(),
                                   theme,
                                 ),
                                 _row(
@@ -1314,55 +1322,6 @@ class _KhatmScreenState extends State<KhatmScreen> {
   }
 
   Future<void> _configurePlan() async {
-    final activeYear = _activeYear;
-
-    if (activeYear != null) {
-      final totalPages = activeYear.targetCompletions * 604;
-      final pagesDone =
-          (activeYear.completedCycles * 604) + activeYear.pagesReadTotal;
-
-      if (pagesDone < totalPages) {
-        await showDialog(
-          context: context,
-          builder: (dialogContext) {
-            final theme = Theme.of(dialogContext);
-            return AlertDialog(
-              backgroundColor: theme.cardColor,
-
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              title: Text(
-                "Active Plan Exists",
-                style: TextStyle(color: theme.textTheme.bodyLarge?.color),
-              ), // CHANGED
-              content: Text(
-                "You already have an active Khatm plan for ${activeYear.year}. You must complete this plan before starting a new one.",
-                style: TextStyle(
-                  color: theme.textTheme.bodyMedium?.color?.withValues(
-                    alpha: 0.7,
-                  ),
-                ), // CHANGED
-              ),
-              actions: [
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryGreen,
-                  ),
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text(
-                    "OK",
-                    style: TextStyle(color: Colors.white),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-        return;
-      }
-    }
-
     final result = await showGeneralDialog<Map<String, dynamic>>(
       context: context,
       barrierDismissible: true,
@@ -1376,9 +1335,7 @@ class _KhatmScreenState extends State<KhatmScreen> {
           scale: 0.9 + (0.1 * curved.value.clamp(0.0, 1.0)),
           child: Opacity(
             opacity: anim.value.clamp(0.0, 1.0),
-            child: _KhatmPlanDialog(
-              initialCycles: activeYear?.targetCompletions.toString() ?? '',
-            ),
+            child: const _KhatmPlanDialog(initialCycles: ''),
           ),
         );
       },

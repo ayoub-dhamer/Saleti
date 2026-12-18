@@ -80,7 +80,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
   KhatmYear? _khatmYear;
 
   // One size for every surah name in the footer ("Next" and current).
-  static const double _footerNameSize = 9.5;
+  static const double _footerNameSize = 12;
 
   static const Color primaryGreen = Color(0xFF1FA45B);
 
@@ -133,7 +133,9 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
   int _lastCheckpointedPage = 1;
 
-  bool _isCheckpointing = false;
+  int _actualAtCheckpoint = 0;
+
+  Future<void> _checkpointQueue = Future.value();
 
   @override
   void initState() {
@@ -143,15 +145,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
     WakelockPlus.enable();
 
-    _initPage();
-
+    _initReader();
     _loadBookmarks();
-
-    _initPageController();
-
-    if (widget.readingMode == ReadingMode.khatm) {
-      _loadKhatmYear();
-    }
 
     MushafDataService().load().then((_) {
       if (mounted) setState(() {});
@@ -194,93 +189,80 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadKhatmYear() async {
-    final year = await KhatmService().getActiveYear();
+  Future<void> _checkpointKhatmProgress({int? upToPage}) {
+    if (widget.readingMode != ReadingMode.khatm) return Future.value();
+    _checkpointQueue = _checkpointQueue.then((_) => _runCheckpoint(upToPage));
+    return _checkpointQueue;
+  }
 
-    if (mounted) setState(() => _khatmYear = year);
+  Future<void> _runCheckpoint(int? upToPage) async {
+    final target = upToPage ?? _currentPage;
+    final pagesRead = _calculatePagesRead(_lastCheckpointedPage, target);
+    if (pagesRead <= 0) return;
+
+    try {
+      await KhatmService().logPagesRead(pagesRead);
+
+      // Both values advance together, in the same synchronous step.
+      _actualAtCheckpoint += pagesRead;
+      final year = _khatmYear;
+      if (year != null) {
+        _actualAtCheckpoint = math.min(
+          _actualAtCheckpoint,
+          year.targetCompletions * 604,
+        );
+      }
+      _lastCheckpointedPage = target;
+    } catch (e) {
+      debugPrint('Failed to save khatm progress: $e');
+    }
+  }
+
+  Future<void> _initReader() async {
+    final bool isKhatm = widget.readingMode == ReadingMode.khatm;
+    KhatmYear? year;
+    int initialPage;
+
+    if (isKhatm) {
+      year = await KhatmService().getActiveYear();
+      // Derived from the saved count, so the two can never drift apart.
+      initialPage = year == null ? 1 : (year.pagesReadTotal + 1).clamp(1, 604);
+    } else if (widget.readingMode == ReadingMode.goal) {
+      initialPage = widget.startPage;
+    } else if (widget.useLastReadPosition) {
+      initialPage = await _loadLastPage();
+    } else {
+      initialPage = widget.startPage;
+    }
+
+    if (!mounted) return;
+
+    _currentPage = initialPage;
+    _sessionStartPage = initialPage;
+    _sessionEndPage = initialPage;
+    _lastCheckpointedPage = initialPage;
+    _isLastPage = isKhatm && initialPage == 604;
+
+    if (year != null) {
+      _khatmYear = year;
+      _actualAtCheckpoint = (year.completedCycles * 604) + year.pagesReadTotal;
+    }
+
+    _pageController = PageController(initialPage: initialPage - _firstPage)
+      ..addListener(_handleScrollSettleCheck);
+
+    setState(() {});
   }
 
   int? get _khatmPaceDiff {
     final year = _khatmYear;
-
     if (year == null) return null;
-
-    final today = DateTime.now();
-
-    final daysElapsed = today.isBefore(year.startDate)
-        ? 0
-        : today.difference(year.startDate).inDays + 1;
-
-    final expectedPages = (daysElapsed * year.pagesPerDay).clamp(
-      0,
-
-      604 * year.targetCompletions,
-    );
-
-    // FIXED (bug #7): was _calculatePagesRead(_sessionStartPage, _currentPage).
-
-    // Now that progress checkpoints periodically into year.pagesReadTotal
-
-    // (read live below, since KhatmService mutates the same cached Hive
-
-    // object this screen already holds), counting from _sessionStartPage
-
-    // again here would double-count whatever's already been checkpointed.
-
-    // _lastCheckpointedPage tracks exactly what's left to add on top.
-
-    final pagesReadThisSession = _calculatePagesRead(
+    final thisSession = _calculatePagesRead(
       _lastCheckpointedPage,
-
       _currentPage,
     );
-
-    final liveActualPages =
-        (year.completedCycles * 604) +
-        year.pagesReadTotal +
-        pagesReadThisSession;
-
-    return liveActualPages - expectedPages;
-  }
-
-  Future<void> _initPageController() async {
-    if (widget.readingMode != ReadingMode.goal) {
-      final int initialPage;
-
-      if (widget.readingMode == ReadingMode.khatm ||
-          widget.useLastReadPosition) {
-        initialPage = await _loadLastPage();
-      } else {
-        initialPage = widget.startPage;
-      }
-
-      _currentPage = initialPage;
-
-      _sessionStartPage = initialPage;
-
-      _sessionEndPage = initialPage;
-
-      _lastCheckpointedPage = initialPage;
-
-      final initialIndex = initialPage - _firstPage;
-
-      _pageController = PageController(initialPage: initialIndex);
-
-      _isLastPage =
-          widget.readingMode == ReadingMode.khatm && _currentPage == 604;
-    } else {
-      final initialIndex = widget.readingMode == ReadingMode.free
-          ? widget.startPage - 1
-          : 0;
-
-      _pageController = PageController(initialPage: initialIndex);
-
-      _currentPage = _firstPage + initialIndex;
-    }
-
-    _pageController!.addListener(_handleScrollSettleCheck);
-
-    setState(() {});
+    final actual = _actualAtCheckpoint + thisSession;
+    return actual - year.expectedPages(DateTime.now());
   }
 
   void _handleScrollSettleCheck() {
@@ -315,18 +297,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     _pageController?.dispose();
 
     super.dispose();
-  }
-
-  Future<void> _initPage() async {
-    final initialPage = await _loadLastPage();
-
-    _sessionStartPage = initialPage;
-
-    _sessionEndPage = initialPage;
-
-    _lastCheckpointedPage = initialPage;
-
-    setState(() {});
   }
 
   void _toggleLectureMode(bool enable) {
@@ -426,6 +396,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       }
     }
 
+    if (!mounted) return;
+
     setState(() => _bookmarkedPages = pages);
   }
 
@@ -484,102 +456,30 @@ class _MushafPageScreenState extends State<MushafPageScreen>
   Future<void> _goToFirstPage() async {
     if (widget.readingMode != ReadingMode.khatm) return;
 
-    // FIXED (bug #7): was _calculatePagesRead(_sessionStartPage,
-
-    // _sessionEndPage + 1) — logging the whole session from its start
-
-    // again here, ignoring anything periodic/pause checkpoints had
-
-    // already flushed via _lastCheckpointedPage, would double-count them.
-
     await _checkpointKhatmProgress(upToPage: _sessionEndPage + 1);
 
     _sessionStartPage = 1;
-
     _sessionEndPage = 1;
-
     _lastCheckpointedPage = 1;
-
-    await _saveLastPage(1);
-
     _pageController?.jumpToPage(0);
 
     setState(() {
       _currentPage = 1;
-
       _isLastPage = false;
     });
+
+    await _saveLastPage(1);
   }
 
-  /// FIXED (bug #7): single place that persists Khatm progress, used by
-
-  /// the periodic per-page checkpoint, the app-pause checkpoint, the
-
-  /// pop-time flush, and _goToFirstPage — instead of each of those
-
-  /// re-deriving "pages read" from _sessionStartPage independently (which
-
-  /// is what let a process kill discard everything, since only the pop
-
-  /// handler ever actually saved it). Guarded against re-entrancy and
-
-  /// against no-op (already caught up) calls.
-
-  Future<void> _checkpointKhatmProgress({int? upToPage}) async {
-    if (widget.readingMode != ReadingMode.khatm || _isCheckpointing) return;
-
-    final target = upToPage ?? _currentPage;
-
-    final pagesRead = _calculatePagesRead(_lastCheckpointedPage, target);
-
-    if (pagesRead <= 0) return;
-
-    _isCheckpointing = true;
-
-    try {
-      await KhatmService().logPagesRead(pagesRead);
-
-      _lastCheckpointedPage = target;
-    } catch (e) {
-      debugPrint('Failed to save khatm progress: $e');
-    } finally {
-      _isCheckpointing = false;
-    }
-  }
-
-  int _calculatePagesRead(int start, int end) {
-    if (end >= start) {
-      return end - start;
-    } else {
-      return (604 - start) + end;
-    }
-  }
+  // Pages only count forward from the high-water mark.
+  int _calculatePagesRead(int start, int end) => end > start ? end - start : 0;
 
   Future<bool> _isLastKhatmCycle() async {
-    final service = KhatmService();
-
-    final active = await service.getActiveYear();
-
-    if (active == null) return false;
-
-    final totalPagesTarget = 604 * active.targetCompletions;
-
-    final actualPages = (active.completedCycles * 604) + active.pagesReadTotal;
-
-    // FIXED (bug #7): was `604 - _sessionStartPage + 1`. active.pagesReadTotal
-
-    // above is read live off the same Hive object KhatmService mutates, so
-
-    // it already reflects anything this session's periodic/pause
-
-    // checkpoints have flushed. Counting the full span from
-
-    // _sessionStartPage again would double-count that portion —
-
-    // _lastCheckpointedPage is the actual not-yet-recorded remainder.
-
-    return (actualPages + (604 - _lastCheckpointedPage + 1)) >=
-        totalPagesTarget;
+    await _checkpointQueue; // let any in-flight save finish first
+    final year = _khatmYear ?? await KhatmService().getActiveYear();
+    if (year == null) return false;
+    final total = 604 * year.targetCompletions;
+    return _actualAtCheckpoint + (604 - _lastCheckpointedPage + 1) >= total;
   }
 
   bool get _isLastSurahPage {
@@ -1281,143 +1181,86 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       border: Border.all(color: Colors.white.withValues(alpha: 0.30), width: 1),
     );
 
-    final Widget infoRow = Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    Widget nextBadge = const SizedBox.shrink();
+    if (widget.readingMode != ReadingMode.goal && nextSurah != null) {
+      nextBadge = Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: badgeDecoration,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Next',
+              maxLines: 1,
+              softWrap: false,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: _footerNameSize,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.4,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              nextSurah,
+              maxLines: 1,
+              softWrap: false,
+              textScaler: TextScaler.noScaling,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: _footerNameSize,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
-      children: [
-        Expanded(
-          flex: 1,
+    Widget surahsWidget = const SizedBox.shrink();
+    if (widget.readingMode == ReadingMode.goal && widget.surahGoal != null) {
+      final liveProgress = getSurahProgressFromPage(
+        _currentPage,
+        widget.surahGoal!.surahNumber,
+      );
+      surahsWidget = _buildFooterSurahBox(
+        name: quran.getSurahNameArabic(widget.surahGoal!.surahNumber),
+        current: liveProgress?['current'],
+        total: liveProgress?['total'],
+        badgeDecoration: badgeDecoration,
+      );
+    } else if (surahsInFooter.isNotEmpty) {
+      final boxes = <Widget>[];
+      for (int i = 0; i < surahsInFooter.length; i++) {
+        if (i > 0) boxes.add(const SizedBox(width: 4));
+        final parsed = parseSurah(surahsInFooter[i]);
+        boxes.add(
+          _buildFooterSurahBox(
+            name: parsed.name,
+            current: parsed.current > 0 ? parsed.current : null,
+            total: parsed.total > 0 ? parsed.total : null,
+            badgeDecoration: badgeDecoration,
+          ),
+        );
+      }
+      surahsWidget = Row(mainAxisSize: MainAxisSize.min, children: boxes);
+    }
 
-          child: Align(
-            alignment: Alignment.centerLeft,
-
-            child: widget.readingMode == ReadingMode.goal || nextSurah == null
-                ? const SizedBox.shrink()
-                : Container(
-                    height: 24,
-
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-
-                    decoration: badgeDecoration,
-
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-
-                      children: [
-                        const Text(
-                          'Next',
-
-                          style: TextStyle(
-                            color: Colors.white,
-
-                            fontSize: 8.5,
-
-                            fontWeight: FontWeight.bold,
-
-                            letterSpacing: 0.4,
-                          ),
-                        ),
-
-                        const SizedBox(width: 5),
-
-                        Flexible(
-                          child: Text(
-                            nextSurah,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textScaler: TextScaler.noScaling,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: _footerNameSize,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+    // Lays out at natural size; only if wider than the footer, scales the
+    // whole row down uniformly, so text is never cut and sizes stay in step.
+    final Widget infoRow = LayoutBuilder(
+      builder: (context, c) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: c.maxWidth),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [nextBadge, const SizedBox(width: 8), surahsWidget],
           ),
         ),
-
-        const SizedBox(width: 6),
-
-        Expanded(
-          flex: surahsInFooter.length > 1 ? 2 : 1,
-
-          child: Align(
-            alignment: Alignment.centerRight,
-
-            child: () {
-              if (widget.readingMode == ReadingMode.goal &&
-                  widget.surahGoal != null) {
-                final liveProgress = getSurahProgressFromPage(
-                  _currentPage,
-
-                  widget.surahGoal!.surahNumber,
-                );
-
-                final String arabicName = quran.getSurahNameArabic(
-                  widget.surahGoal!.surahNumber,
-                );
-
-                if (liveProgress != null) {
-                  final current = liveProgress['current'];
-
-                  final total = liveProgress['total'];
-
-                  return _buildFooterSurahBox(
-                    name: arabicName,
-
-                    current: current,
-
-                    total: total,
-
-                    badgeDecoration: badgeDecoration,
-                  );
-                } else {
-                  return _buildFooterSurahBox(
-                    name: arabicName,
-
-                    badgeDecoration: badgeDecoration,
-                  );
-                }
-              } else {
-                if (surahsInFooter.isEmpty) return const SizedBox.shrink();
-
-                final boxes = <Widget>[];
-
-                for (int i = 0; i < surahsInFooter.length; i++) {
-                  if (i > 0) boxes.add(const SizedBox(width: 4));
-
-                  final parsed = parseSurah(surahsInFooter[i]);
-
-                  boxes.add(
-                    Flexible(
-                      child: _buildFooterSurahBox(
-                        name: parsed.name,
-
-                        current: parsed.current > 0 ? parsed.current : null,
-
-                        total: parsed.total > 0 ? parsed.total : null,
-
-                        badgeDecoration: badgeDecoration,
-                      ),
-                    ),
-                  );
-                }
-
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-
-                  mainAxisAlignment: MainAxisAlignment.end,
-
-                  children: boxes,
-                );
-              }
-            }(),
-          ),
-        ),
-      ],
+      ),
     );
 
     // CHANGED: Khatm mode stacks a small plain-text pace label above the
@@ -1435,10 +1278,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
               const SizedBox(height: 2),
 
-              SizedBox(height: 24, child: infoRow),
+              SizedBox(height: 24, width: double.infinity, child: infoRow),
             ],
           )
-        : SizedBox(height: 24, child: infoRow);
+        : SizedBox(height: 24, width: double.infinity, child: infoRow);
 
     const radius = BorderRadius.only(
       topLeft: Radius.circular(20),
@@ -1521,7 +1364,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
             data.label,
 
             style: TextStyle(
-              fontSize: 8.5,
+              fontSize: 10,
 
               fontWeight: FontWeight.bold,
 
@@ -1607,44 +1450,32 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
   Widget _buildFooterSurahBox({
     required String name,
-
     int? current,
-
     int? total,
-
     required BoxDecoration badgeDecoration,
   }) {
     return Container(
       height: 24,
-
       padding: const EdgeInsets.symmetric(horizontal: 6),
-
       decoration: badgeDecoration,
-
       child: Row(
         mainAxisSize: MainAxisSize.min,
-
         crossAxisAlignment: CrossAxisAlignment.center,
-
         children: [
-          Flexible(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.right,
-              textScaler: TextScaler.noScaling,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: _footerNameSize,
-                fontWeight: FontWeight.w600,
-              ),
+          Text(
+            name,
+            maxLines: 1,
+            softWrap: false,
+            textAlign: TextAlign.right,
+            textScaler: TextScaler.noScaling,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: _footerNameSize,
+              fontWeight: FontWeight.w600,
             ),
           ),
-
           if (current != null && total != null) ...[
             const SizedBox(width: 4),
-
             _compactProgressBar(current: current, total: total, dimmed: false),
           ],
         ],
