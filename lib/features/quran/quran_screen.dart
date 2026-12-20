@@ -174,13 +174,14 @@ class _QuranScreenState extends State<QuranScreen> {
 
     // Tiles grow slightly with the system font size so text never clips.
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final tileH = 124.0 + (textScale.clamp(1.0, 1.5) - 1.0) * 70;
+    final tileH = 92.0 + (textScale.clamp(1.0, 1.5) - 1.0) * 56;
 
     final tiles = <_TileData>[
       _TileData(
         icon: Icons.menu_book_rounded,
         title: 'Surah List',
         subtitle: 'All 114 surahs',
+        highlight: true,
         build: SurahListScreen.new,
       ),
       _TileData(
@@ -189,7 +190,7 @@ class _QuranScreenState extends State<QuranScreen> {
         subtitle: _bookmarks == 0
             ? 'Saved Mushaf pages'
             : '$_bookmarks saved ${_plural(_bookmarks, 'page', 'pages')}',
-        highlight: _bookmarks > 0,
+        highlight: true,
         build: BookmarksScreen.new,
       ),
       _TileData(
@@ -198,7 +199,7 @@ class _QuranScreenState extends State<QuranScreen> {
         subtitle: _duas == 0
             ? 'Your personal du\'as'
             : '$_duas ${_plural(_duas, 'du\'a', 'du\'as')}',
-        highlight: _duas > 0,
+        highlight: true,
         build: DuaNotesScreen.new,
       ),
       _TileData(
@@ -207,7 +208,7 @@ class _QuranScreenState extends State<QuranScreen> {
         subtitle: _activeReminders == 0
             ? 'Extra prayers, fasts & more'
             : '$_activeReminders active',
-        highlight: _activeReminders > 0,
+        highlight: true,
         build: RemindersScreen.new,
       ),
     ];
@@ -220,49 +221,59 @@ class _QuranScreenState extends State<QuranScreen> {
           children: [
             _header(),
             Expanded(
-              child: RefreshIndicator(
-                color: _primaryGreen,
-                onRefresh: _loadStats,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                  children: [
-                    _Reveal(index: 0, child: _hero(theme, isDark)),
-                    const SizedBox(height: 22),
-                    _sectionLabel(theme, 'Plan & Progress'),
-                    const SizedBox(height: 12),
-                    _Reveal(index: 1, child: _khatmCard(theme, isDark)),
-                    const SizedBox(height: 12),
-                    _Reveal(index: 2, child: _goalsCard(theme, isDark)),
-                    const SizedBox(height: 22),
-                    _sectionLabel(theme, 'Library & Tools'),
-                    const SizedBox(height: 12),
-                    for (int r = 0; r < 2; r++) ...[
-                      if (r > 0) const SizedBox(height: 12),
-                      SizedBox(
-                        height: tileH,
-                        child: Row(
-                          children: [
-                            for (int k = 0; k < 2; k++) ...[
-                              if (k > 0) const SizedBox(width: 12),
-                              Expanded(
-                                child: _Reveal(
-                                  index: 3 + r * 2 + k,
-                                  child: _MenuCard(
-                                    data: tiles[r * 2 + k],
-                                    theme: theme,
-                                    isDark: isDark,
-                                    onTap: () =>
-                                        _open(tiles[r * 2 + k].build()),
-                                  ),
-                                ),
+              // No scrolling / pull-to-refresh: the content is scaled down
+              // only if a small screen or large font would overflow.
+              child: LayoutBuilder(
+                builder: (context, c) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: c.maxWidth,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _Reveal(index: 0, child: _hero(theme, isDark)),
+                          const SizedBox(height: 16),
+                          _sectionLabel(theme, 'Plan & Progress'),
+                          const SizedBox(height: 10),
+                          _Reveal(index: 1, child: _khatmCard(theme, isDark)),
+                          const SizedBox(height: 10),
+                          _Reveal(index: 2, child: _goalsCard(theme, isDark)),
+                          const SizedBox(height: 16),
+                          _sectionLabel(theme, 'Library & Tools'),
+                          const SizedBox(height: 10),
+                          for (int r = 0; r < 2; r++) ...[
+                            if (r > 0) const SizedBox(height: 10),
+                            SizedBox(
+                              height: tileH,
+                              child: Row(
+                                children: [
+                                  for (int k = 0; k < 2; k++) ...[
+                                    if (k > 0) const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _Reveal(
+                                        index: 3 + r * 2 + k,
+                                        child: _MenuCard(
+                                          data: tiles[r * 2 + k],
+                                          theme: theme,
+                                          isDark: isDark,
+                                          onTap: () =>
+                                              _open(tiles[r * 2 + k].build()),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                            ],
+                            ),
                           ],
-                        ),
+                        ],
                       ),
-                    ],
-                  ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -420,238 +431,27 @@ class _QuranScreenState extends State<QuranScreen> {
     );
   }
 
-  // ───────────────────────── Hero ─────────────────────────
+  // ───────────────────────── Hero (compact) ─────────────────────────
 
   Widget _hero(ThemeData theme, bool isDark) {
     final page = _lastPage;
     final hasPage = page != null && page > 0;
-    final progress = hasPage ? (page / 604).clamp(0.0, 1.0) : 0.0;
-    final surah = hasPage ? _surahForPage(page) : 'Read Mushaf';
+    final progress = hasPage ? (page / 604).clamp(0.0, 1.0) : null;
 
-    Widget circle(double size, double alpha) => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: alpha),
-      ),
-    );
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: [
-          BoxShadow(
-            color: _primaryGreen.withValues(alpha: isDark ? 0.25 : 0.35),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(28),
-        clipBehavior: Clip.antiAlias,
-        child: Ink(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [_primaryGreen, _secondaryGreen],
-            ),
-          ),
-          child: InkWell(
-            onTap: _openMushaf,
-            child: Semantics(
-              button: true,
-              label: hasPage
-                  ? 'Continue reading $surah, page $page of 604'
-                  : 'Start reading the Mushaf',
-              excludeSemantics: true,
-              child: Stack(
-                children: [
-                  Positioned(right: -34, top: -44, child: circle(160, 0.09)),
-                  Positioned(left: -28, bottom: -54, child: circle(130, 0.07)),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 18, 18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.auto_stories_rounded,
-                                color: Colors.white,
-                                size: 14,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                hasPage
-                                    ? 'Continue where you left off'
-                                    : 'Begin your journey',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    surah,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.15,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    hasPage
-                                        ? 'Page $page of 604'
-                                        : '604-page standard Madani layout',
-                                    textDirection: TextDirection.ltr,
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.85,
-                                      ),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            _progressRing(progress, hasPage),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(30),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.12),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                hasPage ? 'Continue reading' : 'Start reading',
-                                style: const TextStyle(
-                                  color: _primaryGreen,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14.5,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                color: _primaryGreen,
-                                size: 19,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _progressRing(double progress, bool hasPage) {
-    return SizedBox(
-      width: 78,
-      height: 78,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: progress),
-        duration: const Duration(milliseconds: 900),
-        curve: Curves.easeOutCubic,
-        builder: (context, v, _) => Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox.expand(
-              child: CircularProgressIndicator(
-                value: 1,
-                strokeWidth: 7,
-                color: Colors.white.withValues(alpha: 0.22),
-              ),
-            ),
-            SizedBox.expand(
-              child: CircularProgressIndicator(
-                value: v,
-                strokeWidth: 7,
-                strokeCap: StrokeCap.round,
-                color: Colors.white,
-              ),
-            ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  hasPage ? '${(v * 100).round()}%' : '0%',
-                  textDirection: TextDirection.ltr,
-                  textScaler: TextScaler.noScaling,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    height: 1.1,
-                  ),
-                ),
-                Text(
-                  'read',
-                  textScaler: TextScaler.noScaling,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+    return _FeatureCard(
+      icon: Icons.auto_stories_rounded,
+      title: hasPage ? _surahForPage(page) : 'Read the Qur\'an',
+      subtitle: hasPage
+          ? 'Continue reading  ·  Page $page of 604'
+          : 'Start reading the Mushaf',
+      progress: progress,
+      badge: hasPage
+          ? null
+          : const _StatusPill(text: 'Start', color: _primaryGreen),
+      accent: _primaryGreen,
+      theme: theme,
+      isDark: isDark,
+      onTap: _openMushaf,
     );
   }
 
@@ -836,87 +636,91 @@ class _FeatureCard extends StatelessWidget {
                   width: 5,
                   child: Container(color: accent),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [accent, accent2],
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: accent.withValues(alpha: 0.3),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
+                ConstrainedBox(
+                  // Same height for every feature card, with or without a bar.
+                  constraints: const BoxConstraints(minHeight: 82),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 50,
+                          height: 50,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [accent, accent2],
                             ),
-                          ],
-                        ),
-                        child: Icon(icon, color: Colors.white, size: 25),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 16.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: theme.textTheme.bodyLarge?.color,
-                                    ),
-                                  ),
-                                ),
-                                if (badge != null) ...[
-                                  const SizedBox(width: 8),
-                                  badge!,
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              subtitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                height: 1.3,
-                                color: muted,
-                              ),
-                            ),
-                            if (progress != null) ...[
-                              const SizedBox(height: 11),
-                              _ProgressBar(
-                                progress: progress!,
-                                color: accent,
-                                color2: accent2,
-                                isDark: isDark,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: accent.withValues(alpha: 0.3),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
                               ),
                             ],
-                          ],
+                          ),
+                          child: Icon(icon, color: Colors.white, size: 25),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: theme.textTheme.bodyMedium?.color?.withValues(
-                          alpha: 0.35,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 16.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: theme.textTheme.bodyLarge?.color,
+                                      ),
+                                    ),
+                                  ),
+                                  if (badge != null) ...[
+                                    const SizedBox(width: 8),
+                                    badge!,
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.3,
+                                  color: muted,
+                                ),
+                              ),
+                              if (progress != null) ...[
+                                const SizedBox(height: 7),
+                                _ProgressBar(
+                                  progress: progress!,
+                                  color: accent,
+                                  color2: accent2,
+                                  isDark: isDark,
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: theme.textTheme.bodyMedium?.color?.withValues(
+                            alpha: 0.35,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1034,34 +838,23 @@ class _MenuCard extends StatelessWidget {
             excludeSemantics: true,
             child: Stack(
               children: [
-                Positioned(
-                  right: -14,
-                  bottom: -16,
-                  child: Icon(
-                    data.icon,
-                    size: 88,
-                    color: _primaryGreen.withValues(
-                      alpha: isDark ? 0.07 : 0.06,
-                    ),
-                  ),
-                ),
                 Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(11),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
                           Container(
-                            width: 44,
-                            height: 44,
+                            width: 34,
+                            height: 34,
                             decoration: BoxDecoration(
                               gradient: _brandGradient,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(11),
                               boxShadow: [
                                 BoxShadow(
                                   color: _primaryGreen.withValues(alpha: 0.3),
-                                  blurRadius: 10,
+                                  blurRadius: 8,
                                   offset: const Offset(0, 4),
                                 ),
                               ],
@@ -1069,19 +862,19 @@ class _MenuCard extends StatelessWidget {
                             child: Icon(
                               data.icon,
                               color: Colors.white,
-                              size: 23,
+                              size: 19,
                             ),
                           ),
                           const Spacer(),
                           Container(
-                            padding: const EdgeInsets.all(5),
+                            padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
                               color: _primaryGreen.withValues(alpha: 0.10),
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(
                               Icons.arrow_forward_rounded,
-                              size: 15,
+                              size: 13,
                               color: _primaryGreen,
                             ),
                           ),
@@ -1093,18 +886,18 @@ class _MenuCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 15.5,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.bold,
                           color: theme.textTheme.bodyLarge?.color,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 1),
                       Text(
                         data.subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: data.highlight
                               ? FontWeight.w700
                               : FontWeight.w400,

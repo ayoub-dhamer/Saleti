@@ -1177,7 +1177,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
     final badgeDecoration = BoxDecoration(
       color: Colors.white.withValues(alpha: 0.20),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(4),
       border: Border.all(color: Colors.white.withValues(alpha: 0.30), width: 1),
     );
 
@@ -1424,7 +1424,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(4),
           border: Border.all(color: data.color.withValues(alpha: 0.6)),
         ),
         child: Row(
