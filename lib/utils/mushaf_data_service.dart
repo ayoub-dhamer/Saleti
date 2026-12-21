@@ -76,7 +76,18 @@ class MushafLine {
 
   final List<MushafWordElement> elements;
 
-  MushafLine({required this.lineNumber, required this.elements});
+  /// True for a surah's closing line. It is short by design, so the page
+  /// draws it at natural width instead of stretching it to the full width.
+  final bool keepNatural;
+
+  MushafLine({
+    required this.lineNumber,
+    required this.elements,
+    this.keepNatural = false,
+  });
+
+  MushafLine asNatural() =>
+      MushafLine(lineNumber: lineNumber, elements: elements, keepNatural: true);
 
   factory MushafLine.fromJson(Map<String, dynamic> json) {
     return MushafLine(
@@ -169,7 +180,13 @@ class MushafDataService extends ChangeNotifier {
   static const Set<int> _skipBalancePages = {1, 2, 602, 603, 604};
 
   /// Bump when the font or mushaf_complete.json changes.
-  static const String _maxWidthCacheKey = 'mushaf_max_line_width_v11';
+  static const String _maxWidthCacheKey = 'mushaf_max_line_width_v12';
+
+  /// How far a line's word gaps may be squeezed, as a fraction of a space.
+  /// The universal font size is chosen so the densest line still fits after
+  /// squeezing by this much; the page may squeeze more (up to 0.7) as a
+  /// safety margin only.
+  static const double maxTighten = 0.4;
 
   // Widest balanced line at the reference size, for one text weight.
   double? _maxNaturalWidthAtReference;
@@ -259,6 +276,13 @@ class MushafDataService extends ChangeNotifier {
     return w + _spaceWidth * (line.elements.length - 1);
   }
 
+  /// Narrowest the line can get by squeezing its word gaps by [maxTighten].
+  double _lineMinWidth(MushafLine line) {
+    final gaps = line.elements.length - 1;
+    if (gaps <= 0) return _lineWidth(line);
+    return _lineWidth(line) - _spaceWidth * maxTighten * gaps;
+  }
+
   // ───────────── Balancing ─────────────
 
   /// The page's lines with words redistributed for even widths. Same line
@@ -296,18 +320,23 @@ class MushafDataService extends ChangeNotifier {
     return out;
   }
 
+  bool _endsSurah(MushafLine line) {
+    if (line.elements.isEmpty) return false;
+    final last = line.elements.last;
+    return last.type == 'ayah_end' &&
+        last.ayah == quran.getVerseCount(last.surah);
+  }
+
   List<MushafLine> _balanceRun(List<MushafLine> run) {
-    // A surah's last line is short by design; leave it alone.
-    var body = run;
-    final lastEls = run.last.elements;
-    if (lastEls.isNotEmpty) {
-      final last = lastEls.last;
-      if (last.type == 'ayah_end' &&
-          last.ayah == quran.getVerseCount(last.surah)) {
-        body = run.sublist(0, run.length - 1);
-      }
-    }
-    if (body.length < 2) return run;
+    // A surah's last line is short by design: leave its words alone and mark
+    // it so the page draws it at natural width.
+    final endsSurah = _endsSurah(run.last);
+    final body = endsSurah ? run.sublist(0, run.length - 1) : run;
+    final tail = endsSurah
+        ? <MushafLine>[run.last.asNatural()]
+        : const <MushafLine>[];
+
+    if (body.length < 2) return [...body, ...tail];
 
     // An ayah-end marker always stays attached to the word before it.
     final units = <List<MushafWordElement>>[];
@@ -320,10 +349,10 @@ class MushafDataService extends ChangeNotifier {
         }
       }
     }
-    if (units.length < body.length) return run;
+    if (units.length < body.length) return [...body, ...tail];
 
     final groups = _partition(units, body.length);
-    if (groups == null) return run;
+    if (groups == null) return [...body, ...tail];
 
     return [
       for (var k = 0; k < body.length; k++)
@@ -331,7 +360,7 @@ class MushafDataService extends ChangeNotifier {
           lineNumber: body[k].lineNumber,
           elements: [for (final u in groups[k]) ...u],
         ),
-      if (body.length < run.length) run.last,
+      ...tail,
     ];
   }
 
@@ -410,14 +439,27 @@ class MushafDataService extends ChangeNotifier {
 
     double maxWidth = 0;
     int maxPage = 0, maxLine = 0;
+    final stats = <_LineStat>[];
 
     for (var n = 1; n <= 604; n++) {
       for (final line in balancedLines(n)) {
-        final w = _lineWidth(line);
+        // Measured after the allowed squeeze, so one dense line can't shrink
+        // the font of the whole book more than it needs to.
+        final w = _lineMinWidth(line);
         if (w > maxWidth) {
           maxWidth = w;
           maxPage = n;
           maxLine = line.lineNumber;
+        }
+        if (kDebugMode && !line.keepNatural && !_skipBalancePages.contains(n)) {
+          stats.add(
+            _LineStat(
+              n,
+              line.lineNumber,
+              _lineWidth(line),
+              line.elements.length - 1,
+            ),
+          );
         }
       }
       if (n % 8 == 0) await Future.delayed(Duration.zero);
@@ -437,10 +479,40 @@ class MushafDataService extends ChangeNotifier {
       '(${maxWidth.toStringAsFixed(1)}px at ${_referenceFontSize}pt)',
     );
 
+    if (kDebugMode) _debugReport(stats, maxWidth);
+
     await prefs.setDouble(key, maxWidth);
     _setMax(maxWidth, weight);
     _isWarmingUp = false;
     notifyListeners();
+  }
+
+  /// Debug only: how much extra space each line needs per word gap at the
+  /// chosen size, in "spaces". Negative means the line is squeezed.
+  void _debugReport(List<_LineStat> stats, double maxWidth) {
+    if (stats.isEmpty || _spaceWidth <= 0) return;
+    final extras = <double>[];
+    _LineStat? worst;
+    var worstExtra = -double.infinity;
+    for (final s in stats) {
+      if (s.gaps <= 0) continue;
+      final e = (maxWidth - s.width) / (s.gaps * _spaceWidth);
+      extras.add(e);
+      if (e > worstExtra) {
+        worstExtra = e;
+        worst = s;
+      }
+    }
+    if (extras.isEmpty) return;
+    extras.sort();
+    double at(double q) => extras[((extras.length - 1) * q).round()];
+    debugPrint(
+      'Mushaf justification, extra space per gap (in spaces): '
+      'median ${at(0.5).toStringAsFixed(2)}, '
+      '95% ${at(0.95).toStringAsFixed(2)}, '
+      'worst ${worstExtra.toStringAsFixed(2)} '
+      '(page ${worst?.page} line ${worst?.line})',
+    );
   }
 
   void _setMax(double width, int weight) {
@@ -482,4 +554,13 @@ class MushafDataService extends ChangeNotifier {
     _fontSizeCache[key] = fontSize;
     return fontSize;
   }
+}
+
+class _LineStat {
+  final int page;
+  final int line;
+  final double width;
+  final int gaps;
+
+  const _LineStat(this.page, this.line, this.width, this.gaps);
 }

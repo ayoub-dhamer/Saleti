@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:quran/quran.dart' as quran;
@@ -57,6 +59,13 @@ class MushafTextPage extends StatelessWidget {
   });
 
   static const int _totalSlots = 15;
+
+  // Justification tuning.
+  // Spaces widen first, by at most this fraction of a space per gap...
+  static const double _maxSpaceGrowth = 0.4;
+  // ...kashida covers the rest. A surah's closing line stays at natural
+  // width unless it already fills at least this much of the line.
+  static const double _shortLineFill = 0.92;
 
   static const double _bodyFontSize = 23;
 
@@ -556,6 +565,8 @@ class MushafTextPage extends StatelessWidget {
         ayahEndColor,
 
         activeTextColor,
+
+        keepNatural: line.keepNatural,
       ),
     );
 
@@ -624,8 +635,10 @@ class MushafTextPage extends StatelessWidget {
 
     Color ayahEndColor,
 
-    Color activeTextColor,
-  ) {
+    Color activeTextColor, {
+
+    required bool keepNatural,
+  }) {
     final naturalSpans = _buildSpansFromSegments(
       segments,
 
@@ -636,53 +649,60 @@ class MushafTextPage extends StatelessWidget {
       activeTextColor,
     );
 
-    // ADD: centered pages render at natural width — no kashida, no word-spacing
-
-    // top-up. Returning early also skips that measurement work entirely.
-
+    // Centered pages render at natural width, no justification at all.
     if (_isCenteredPage) {
       return _JustifiedLine(naturalSpans, 0.0);
     }
 
     final naturalWidth = _measureSpanWidth(naturalSpans);
+    final gapCount = segments.length - 1;
+
+    final spaceWidth = _measureSpanWidth([
+      TextSpan(
+        text: ' ',
+        style: TextStyle(
+          fontFamily: kQuranFontFamily,
+          fontWeight: MushafColorSettings().fontWeight,
+          fontSize: fontSize,
+        ),
+      ),
+    ]);
 
     // Too wide: tighten the spaces between words instead of shrinking the font.
     if (naturalWidth > availableWidth) {
-      final gapCount = segments.length - 1;
       if (gapCount <= 0) return _JustifiedLine(naturalSpans, 0.0);
 
-      final spaceWidth = _measureSpanWidth([
-        TextSpan(
-          text: ' ',
-          style: TextStyle(
-            fontFamily: kQuranFontFamily,
-            fontWeight: MushafColorSettings().fontWeight,
-            fontSize: fontSize,
-          ),
-        ),
-      ]);
-
       final needed = (naturalWidth - availableWidth) / gapCount;
-      final maxTighten =
-          spaceWidth * 0.7; // keep a sliver of space between words
+      final maxTighten = spaceWidth * 0.7; // keep a sliver of space
       final tighten = needed < maxTighten ? needed : maxTighten;
 
       return _JustifiedLine(naturalSpans, -tighten);
     }
 
-    final targetExtraWidth = (availableWidth - naturalWidth).clamp(
-      0.0,
+    // A surah's closing line is short on purpose: don't stretch it into a
+    // full line with huge gaps.
+    if (keepNatural && naturalWidth < availableWidth * _shortLineFill) {
+      return _JustifiedLine(naturalSpans, 0.0);
+    }
 
-      double.infinity,
-    );
+    final extra = availableWidth - naturalWidth;
+    if (extra < 0.5) return _JustifiedLine(naturalSpans, 0.0);
 
-    final kashidaSpans = targetExtraWidth > 0
+    // 1) Spaces widen first, evenly, but only a little...
+    final growCap = spaceWidth * _maxSpaceGrowth;
+    final spaceShare = gapCount > 0
+        ? (extra / gapCount < growCap ? extra / gapCount : growCap)
+        : 0.0;
+
+    // 2) ...kashida, spread evenly over the words, covers the rest...
+    final kashidaBudget = extra - spaceShare * gapCount;
+    final kashidaSpans = kashidaBudget > 0
         ? _applyDynamicKashida(
             segments,
 
             fontSize,
 
-            targetExtraWidth,
+            kashidaBudget,
 
             ayahEndColor,
 
@@ -690,17 +710,12 @@ class MushafTextPage extends StatelessWidget {
           )
         : naturalSpans;
 
-    final afterKashidaWidth = _measureSpanWidth(kashidaSpans);
+    // 3) ...and whatever is left (rounding, shaping) goes back into spaces.
+    final leftover = availableWidth - _measureSpanWidth(kashidaSpans);
+    var spacing = gapCount > 0 ? leftover / gapCount : 0.0;
+    spacing = math.max(spacing, -spaceWidth * 0.7);
 
-    final gapCount = segments.length - 1;
-
-    final leftover = availableWidth - afterKashidaWidth;
-
-    final topUpSpacing = (gapCount > 0 && leftover > 0)
-        ? leftover / gapCount
-        : 0.0;
-
-    return _JustifiedLine(kashidaSpans, topUpSpacing);
+    return _JustifiedLine(kashidaSpans, spacing);
   }
 
   double _measureSpanWidth(List<InlineSpan> spans) {
@@ -737,7 +752,15 @@ class MushafTextPage extends StatelessWidget {
   ) {
     const kashidaChar = 'ـ';
 
-    final mutatedSegments = segments.map((e) => e.clone()).toList();
+    List<InlineSpan> natural() => _buildSpansFromSegments(
+      segments,
+
+      fontSize,
+
+      ayahEndColor,
+
+      activeTextColor,
+    );
 
     final singleKashidaWidth = _measureSpanWidth([
       TextSpan(
@@ -753,48 +776,56 @@ class MushafTextPage extends StatelessWidget {
       ),
     ]);
 
-    if (singleKashidaWidth <= 0) {
-      return _buildSpansFromSegments(
-        segments,
-
-        fontSize,
-
-        ayahEndColor,
-
-        activeTextColor,
-      );
-    }
-
-    int kashidasToInsert = (targetExtraWidth / singleKashidaWidth).floor();
+    if (singleKashidaWidth <= 0) return natural();
 
     final stretchableRegex = RegExp(
       r'([بتثجحخسشصضطظعغفقكلمنهي])((?:[\u064B-\u065F\u0670\u06D6-\u06ED])*)(?=[بتثجحخسشصضطظعغفقكلمنهي])',
     );
 
-    while (kashidasToInsert > 0) {
-      bool insertedAny = false;
+    final mutated = segments.map((e) => e.clone()).toList();
 
-      for (final el in mutatedSegments) {
-        if (el.type == 'word' && el.text != null && kashidasToInsert > 0) {
-          if (stretchableRegex.hasMatch(el.text!)) {
-            el.text = el.text!.replaceFirstMapped(
-              stretchableRegex,
+    // Words that have a place for a kashida.
+    final candidates = <int>[
+      for (var i = 0; i < mutated.length; i++)
+        if (mutated[i].type == 'word' &&
+            mutated[i].text != null &&
+            stretchableRegex.hasMatch(mutated[i].text!))
+          i,
+    ];
+    if (candidates.isEmpty) return natural();
 
-              (match) => '${match.group(1)}${match.group(2)}$kashidaChar',
-            );
+    var remaining = (targetExtraWidth / singleKashidaWidth).floor();
+    var passes = 0;
 
-            kashidasToInsert--;
+    // Each pass adds at most one kashida per word, and picks the words
+    // evenly along the line, so they never bunch up at one end.
+    while (remaining > 0 && passes < 3) {
+      final inThisPass = remaining < candidates.length
+          ? remaining
+          : candidates.length;
+      var inserted = 0;
 
-            insertedAny = true;
-          }
-        }
+      for (var t = 0; t < inThisPass; t++) {
+        final pick = ((t + 0.5) * candidates.length / inThisPass).floor();
+        final el = mutated[candidates[pick]];
+
+        final matches = stretchableRegex.allMatches(el.text!).toList();
+        if (matches.isEmpty) continue;
+
+        // The middle of the word, not the first letter.
+        final end = matches[matches.length ~/ 2].end;
+        el.text =
+            el.text!.substring(0, end) + kashidaChar + el.text!.substring(end);
+        inserted++;
       }
 
-      if (!insertedAny) break;
+      if (inserted == 0) break;
+      remaining -= inserted;
+      passes++;
     }
 
     return _buildSpansFromSegments(
-      mutatedSegments,
+      mutated,
 
       fontSize,
 
