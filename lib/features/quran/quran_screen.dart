@@ -172,10 +172,6 @@ class _QuranScreenState extends State<QuranScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    // Tiles grow slightly with the system font size so text never clips.
-    final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final tileH = 92.0 + (textScale.clamp(1.0, 1.5) - 1.0) * 56;
-
     final tiles = <_TileData>[
       _TileData(
         icon: Icons.menu_book_rounded,
@@ -247,9 +243,12 @@ class _QuranScreenState extends State<QuranScreen> {
                           const SizedBox(height: 10),
                           for (int r = 0; r < 2; r++) ...[
                             if (r > 0) const SizedBox(height: 10),
-                            SizedBox(
-                              height: tileH,
+                            // Height comes from the content (and is the same for both
+                            // tiles in a row), so no phone, font or text size can
+                            // make it overflow.
+                            IntrinsicHeight(
                               child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   for (int k = 0; k < 2; k++) ...[
                                     if (k > 0) const SizedBox(width: 10),
@@ -841,6 +840,7 @@ class _MenuCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.all(11),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
@@ -880,7 +880,7 @@ class _MenuCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const Spacer(),
+                      const SizedBox(height: 8),
                       Text(
                         data.title,
                         maxLines: 1,

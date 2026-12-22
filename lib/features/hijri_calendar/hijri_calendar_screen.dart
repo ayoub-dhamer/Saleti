@@ -119,16 +119,34 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
           children: [
             _bigHeader(),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
-                child: Column(
-                  children: [
-                    _infoCard(theme),
-                    const SizedBox(height: 14),
-                    _calendarSection(theme),
-                    _legend(theme),
-                  ],
-                ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // Enough room: the calendar stretches so the page fills the
+                  // screen exactly, with no scrolling and no empty space.
+                  // Very short screens fall back to scrolling.
+                  final fill = constraints.maxHeight >= 560;
+
+                  final content = Column(
+                    mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+                    children: [
+                      _infoCard(theme),
+                      const SizedBox(height: 14),
+                      if (fill)
+                        Expanded(child: _calendarSection(theme, fill: true))
+                      else
+                        _calendarSection(theme, fill: false),
+                      _legend(theme),
+                    ],
+                  );
+
+                  const padding = EdgeInsets.fromLTRB(14, 16, 14, 16);
+                  if (fill) return Padding(padding: padding, child: content);
+
+                  return SingleChildScrollView(
+                    padding: padding.copyWith(bottom: 24),
+                    child: content,
+                  );
+                },
               ),
             ),
           ],
@@ -495,7 +513,7 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
   }
 
   // 📅 Calendar
-  Widget _calendarSection(ThemeData theme) {
+  Widget _calendarSection(ThemeData theme, {required bool fill}) {
     final isDark = theme.brightness == Brightness.dark;
     final bodyTextColor = theme.textTheme.bodyLarge?.color ?? Colors.black87;
 
@@ -526,6 +544,10 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
         focusedDay: _focusedDay,
         calendarFormat: CalendarFormat.month,
         startingDayOfWeek: StartingDayOfWeek.saturday,
+        // Fill mode: always 6 rows, stretched to the space available, so the
+        // height never changes from month to month. Otherwise fixed rows.
+        shouldFillViewport: fill,
+        sixWeekMonthsEnforced: fill,
         rowHeight: 54,
         daysOfWeekHeight: 28,
         selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
@@ -801,39 +823,43 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
     bool showHolidayDot = false,
     Color dotColor = Colors.lightGreen,
   }) {
+    // FittedBox: if the rows get short, the day shrinks instead of overflowing.
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            '${day.day}',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: textColor,
-              fontSize: 14.5,
-              height: 1.1,
-            ),
-          ),
-          Text(
-            '${hijri.hDay}',
-            style: TextStyle(
-              fontSize: 10,
-              color: textColor.withValues(alpha: 0.7),
-              height: 1.2,
-            ),
-          ),
-          if (showHolidayDot)
-            Container(
-              margin: const EdgeInsets.only(top: 2),
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(
-                color: dotColor,
-                shape: BoxShape.circle,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              '${day.day}',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: textColor,
+                fontSize: 14.5,
+                height: 1.1,
               ),
             ),
-        ],
+            Text(
+              '${hijri.hDay}',
+              style: TextStyle(
+                fontSize: 10,
+                color: textColor.withValues(alpha: 0.7),
+                height: 1.2,
+              ),
+            ),
+            if (showHolidayDot)
+              Container(
+                margin: const EdgeInsets.only(top: 2),
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

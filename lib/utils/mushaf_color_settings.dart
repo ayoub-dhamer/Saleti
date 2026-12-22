@@ -36,7 +36,7 @@ class MushafColorSettings extends ChangeNotifier {
   static const _kPageFlip = 'mushaf_page_flip';
 
   /// Book-style page turn animation. On by default.
-  bool pageFlip = true;
+  bool pageFlip = false;
 
   static const _kWeight = 'mushaf_text_weight';
 
