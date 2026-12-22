@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:adhan/adhan.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:saleti/utils/mushaf_color_settings.dart';
+import 'package:saleti/utils/mushaf_data_service.dart';
+import 'package:saleti/utils/mushaf_font_settings.dart';
 import 'package:saleti/utils/notification_service.dart';
 import 'package:saleti/utils/prayer_cache.dart';
 import 'package:saleti/utils/religious_settings.dart';
@@ -138,6 +140,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   late int _textWeight;
 
+  late String _fontKey;
+
   late bool _pageFlip;
 
   late Color? _bannerLight, _bannerDark, _labelLight, _labelDark;
@@ -164,6 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _hijriOffset != ReligiousSettings.hijriDayOffset ||
         adjustmentsChanged() ||
         _textWeight != mc.textWeight ||
+        _fontKey != MushafFontSettings().key ||
         _pageFlip != mc.pageFlip ||
         _textLight != mc.textLight ||
         _textDark != mc.textDark ||
@@ -176,6 +181,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _basmalaLight != mc.basmalaLight ||
         _basmalaDark != mc.basmalaDark;
   }
+
+  // Same line box (Amiri's) for every preview font, so letters sit at the same
+  // height whichever font is chosen, as on the real page.
+  StrutStyle _strut(double size) =>
+      StrutStyle(fontFamily: 'amiri', fontSize: size, forceStrutHeight: true);
+
+  String get _previewFamily => MushafFontSettings.byKey(_fontKey).family;
 
   FontWeight get _previewWeight => switch (_textWeight) {
     400 => FontWeight.normal,
@@ -206,6 +218,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _basmalaDark = mc.basmalaDark;
     _textWeight = mc.textWeight;
     _pageFlip = mc.pageFlip;
+    _fontKey = MushafFontSettings().key;
+    // The saved font may not be read yet if Mushaf was never opened.
+    MushafFontSettings().load().then((_) {
+      if (mounted) setState(() => _fontKey = MushafFontSettings().key);
+    });
+    // Measure every font in the background now, so switching is instant.
+    MushafDataService().load().catchError((Object _) {});
   }
 
   Future<void> _save() async {
@@ -234,6 +253,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     mc.textWeight = _textWeight;
     mc.pageFlip = _pageFlip;
     await mc.save();
+    await MushafFontSettings().save(_fontKey);
 
     // The calculation itself just changed, so every prayer and azan alarm
     // needs recomputing against it — not just today's reminder settings.
@@ -284,7 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required ValueChanged<Color?> onPageLabel,
   }) {
     final labelStyle = TextStyle(
-      fontFamily: 'amiri',
+      fontFamily: _previewFamily,
       fontSize: 13,
       fontWeight: FontWeight.bold,
       color: pageLabel ?? text ?? defaultText,
@@ -341,8 +361,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('الجزء 1', style: labelStyle),
-                    Text('الفاتحة', style: labelStyle),
+                    Text('الجزء 1', style: labelStyle, strutStyle: _strut(13)),
+                    Text('الفاتحة', style: labelStyle, strutStyle: _strut(13)),
                   ],
                 ),
               ),
@@ -375,8 +395,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   child: Text(
                                     'سورة الفاتحة',
                                     maxLines: 1,
+                                    strutStyle: _strut(22),
                                     style: TextStyle(
-                                      fontFamily: 'amiri',
+                                      fontFamily: _previewFamily,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 22,
                                       color: banner ?? text ?? defaultText,
@@ -398,8 +419,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 textDirection: TextDirection.rtl,
                 child: Text(
                   'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+                  strutStyle: _strut(20),
                   style: TextStyle(
-                    fontFamily: 'amiri',
+                    fontFamily: _previewFamily,
                     fontSize: 20,
                     color: basmala ?? text ?? defaultText,
                   ),
@@ -410,12 +432,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Directionality(
                 textDirection: TextDirection.rtl,
                 child: Text.rich(
+                  strutStyle: _strut(22),
                   TextSpan(
                     children: [
                       TextSpan(
                         text: 'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ ',
                         style: TextStyle(
-                          fontFamily: 'amiri',
+                          fontFamily: _previewFamily,
                           fontSize: 22,
                           fontWeight: _previewWeight,
                           color: text ?? defaultText,
@@ -424,7 +447,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       TextSpan(
                         text: '\u06DD٢',
                         style: TextStyle(
-                          fontFamily: 'amiri',
+                          fontFamily: MushafFontSettings.byKey(
+                            _fontKey,
+                          ).ayahFamily,
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
                           color: ayah ?? Colors.lightBlue,
@@ -437,7 +462,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 10),
               // Bottom label: page number
-              Text('1', style: labelStyle),
+              Text('1', style: labelStyle, strutStyle: _strut(13)),
             ],
           ),
         ),
@@ -483,6 +508,95 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onChanged: onAyah,
         ),
       ],
+    );
+  }
+
+  Widget _fontTile(ThemeData theme, bool isDark, MushafFont f) {
+    final selected = f.key == _fontKey;
+    final fill = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : const Color(0xFFF4F6F8);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: selected
+            ? _kGreen.withValues(alpha: isDark ? 0.16 : 0.08)
+            : fill,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _fontKey = f.key);
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: selected ? _kGreen : Colors.transparent,
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        f.label,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: theme.textTheme.bodyLarge?.color,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        f.note,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: theme.textTheme.bodyMedium?.color?.withValues(
+                            alpha: 0.55,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: Text(
+                          'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+                          strutStyle: _strut(22),
+                          style: TextStyle(
+                            fontFamily: f.family,
+                            fontSize: 22,
+                            fontWeight: _previewWeight,
+                            color: theme.textTheme.bodyLarge?.color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  color: selected
+                      ? _kGreen
+                      : theme.textTheme.bodyMedium?.color?.withValues(
+                          alpha: 0.35,
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1103,6 +1217,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.menu_book_rounded,
                     title: 'Mushaf text',
                     children: [
+                      _label(
+                        theme,
+                        'Font',
+                        subtitle:
+                            'Applies to the Qur\'an text. Line spacing adjusts to each font.',
+                      ),
+                      for (final f in MushafFontSettings.fonts)
+                        _fontTile(theme, isDark, f),
+                      const SizedBox(height: 16),
                       _label(theme, 'Text weight'),
                       _Segments<int>(
                         items: const [

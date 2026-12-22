@@ -846,29 +846,6 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 28),
-            ElevatedButton.icon(
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                _openEditor();
-              },
-              icon: const Icon(Icons.add_rounded),
-              label: const Text(
-                'Add your first reminder',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryGreen,
-                foregroundColor: Colors.white,
-                elevation: 3,
-                shadowColor: _primaryGreen.withValues(alpha: 0.4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 14,
-                ),
-                shape: const StadiumBorder(),
-              ),
-            ),
           ],
         ),
       ),

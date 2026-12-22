@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quran/quran.dart' as quran;
 import 'package:saleti/utils/mushaf_color_settings.dart';
+import 'package:saleti/utils/mushaf_font_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String kQuranFontFamily = 'amiri';
@@ -154,16 +155,34 @@ Map<int, MushafPageData> _parseMushafPages(String raw) {
   return pages;
 }
 
+FontWeight _weightFor(int w) => switch (w) {
+  400 => FontWeight.normal,
+  900 => FontWeight.w900,
+  _ => FontWeight.bold,
+};
+
+/// Everything measured for ONE font + weight. Kept separate so any font can
+/// be measured in the background without touching the one on screen.
+class _Metrics {
+  final String family;
+  final String ayahFamily;
+  final int weight;
+
+  _Metrics(this.family, this.ayahFamily, this.weight);
+
+  String get id => '${family}_w$weight';
+
+  double space = -1;
+  final Map<String, double> widths = {};
+  final Map<int, List<MushafLine>> balanced = {};
+}
+
 /// Loads and caches the full 604-page Uthmani-script Qur'an text dataset.
-
-/// CHANGED: now also a ChangeNotifier — listeners are notified once the
-
-/// one-time "widest line in the book" scan finishes in the background,
-
-/// so a page built before that's ready can refine its font size shortly
-
-/// after, instead of the calling code blocking on it.
-
+///
+/// A ChangeNotifier: listeners are told when the size for the current font
+/// becomes available. The scan for every font and weight runs once in the
+/// background right after the data loads and is saved, so switching fonts
+/// later is instant.
 class MushafDataService extends ChangeNotifier {
   static final MushafDataService _instance = MushafDataService._internal();
   factory MushafDataService() => _instance;
@@ -179,8 +198,8 @@ class MushafDataService extends ChangeNotifier {
   /// Pages the app draws at natural width, so they are never re-balanced.
   static const Set<int> _skipBalancePages = {1, 2, 602, 603, 604};
 
-  /// Bump when the font or mushaf_complete.json changes.
-  static const String _maxWidthCacheKey = 'mushaf_max_line_width_v12';
+  /// Bump when the fonts or mushaf_complete.json change.
+  static const String _maxWidthCacheKey = 'mushaf_max_line_width_v14';
 
   /// How far a line's word gaps may be squeezed, as a fraction of a space.
   /// The universal font size is chosen so the densest line still fits after
@@ -188,37 +207,43 @@ class MushafDataService extends ChangeNotifier {
   /// safety margin only.
   static const double maxTighten = 0.4;
 
-  // Widest balanced line at the reference size, for one text weight.
-  double? _maxNaturalWidthAtReference;
-  int _maxWeight = -1;
-  bool _isWarmingUp = false;
+  static const List<int> _allWeights = [400, 700, 900];
 
-  // Everything below depends on the text weight and is reset when it changes.
-  int _cacheWeight = -1;
-  double _spaceWidth = 0;
-  final Map<String, double> _wordWidths = {};
-  final Map<int, List<MushafLine>> _balanced = {};
+  // The font + weight currently on screen.
+  _Metrics? _cur;
+
+  // Widest balanced line at the reference size, per font + weight id.
+  final Map<String, double> _maxWidths = {};
+  final Map<String, Future<void>> _inFlight = {};
   final Map<String, double> _fontSizeCache = {};
+  bool _precomputing = false;
 
   Future<void>? _loadFuture;
 
   Future<void> load() {
-    if (_loaded) return Future.value();
+    if (_loaded) {
+      // Loaded already: just make sure the current font is measured.
+      return _ensureMax(_syncCurrent());
+    }
     return _loadFuture ??= _loadAndParse();
   }
 
   Future<void> _loadAndParse() async {
     try {
+      await MushafFontSettings().load(); // the font must be known first
       final raw = await rootBundle.loadString(
         'assets/data/mushaf_complete.json',
         cache: false,
       );
       final parsedPages = await compute(_parseMushafPages, raw);
 
-      // Pages must be available before the warm-up, which balances them.
+      // Pages must be available before measuring, which balances them.
       _pages.addAll(parsedPages);
-      await _warmUpMaxNaturalWidth();
+      await _ensureMax(_syncCurrent());
       _loaded = true;
+
+      // Every other font and weight, quietly, once. Saved for next launches.
+      unawaited(_precomputeAll());
     } catch (e) {
       _loadFuture = null;
       rethrow;
@@ -227,26 +252,43 @@ class MushafDataService extends ChangeNotifier {
 
   MushafPageData? getPage(int pageNumber) => _pages[pageNumber];
 
-  // ───────────── Measuring ─────────────
-
-  void _syncWeight() {
-    final w = MushafColorSettings().textWeight;
-    if (w == _cacheWeight) return;
-    _cacheWeight = w;
-    _wordWidths.clear();
-    _balanced.clear();
-    _fontSizeCache.clear();
-    _spaceWidth = _measure(' ', bold: false);
+  /// True once the text size for the current font and weight is known. Starts
+  /// measuring it if not, and notifies listeners when done.
+  bool get isSizeReady {
+    if (_pages.isEmpty) return false;
+    final c = _syncCurrent();
+    if (_maxWidths.containsKey(c.id)) return true;
+    _kick(c);
+    return false;
   }
 
-  double _measure(String text, {required bool bold}) {
+  // ───────────── Current font ─────────────
+
+  _Metrics _syncCurrent() {
+    final w = MushafColorSettings().textWeight;
+    final f = MushafFontSettings().font;
+    final cur = _cur;
+    if (cur != null && cur.weight == w && cur.family == f.family) return cur;
+    _fontSizeCache.clear();
+    return _cur = _Metrics(f.family, f.ayahFamily, w);
+  }
+
+  void _kick(_Metrics c) {
+    _ensureMax(c).catchError((Object e) {
+      debugPrint('Mushaf size scan failed: $e');
+    });
+  }
+
+  // ───────────── Measuring ─────────────
+
+  double _measure(_Metrics c, String text, {required bool ayahMark}) {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
-          fontFamily: kQuranFontFamily,
+          fontFamily: ayahMark ? c.ayahFamily : c.family,
           fontSize: _referenceFontSize,
-          fontWeight: bold ? FontWeight.bold : MushafColorSettings().fontWeight,
+          fontWeight: ayahMark ? FontWeight.bold : _weightFor(c.weight),
         ),
       ),
       textDirection: TextDirection.rtl,
@@ -258,38 +300,45 @@ class MushafDataService extends ChangeNotifier {
     return w;
   }
 
-  double _elementWidth(MushafWordElement e) {
-    if (e.type == 'ayah_end') {
-      final t = '\u06DD${e.numberAr ?? ''}';
-      return _wordWidths.putIfAbsent('E$t', () => _measure(t, bold: true));
-    }
-    final t = e.text ?? '';
-    return _wordWidths.putIfAbsent('W$t', () => _measure(t, bold: false));
+  double _spaceOf(_Metrics c) {
+    if (c.space < 0) c.space = _measure(c, ' ', ayahMark: false);
+    return c.space;
   }
 
-  double _lineWidth(MushafLine line) {
+  double _elementWidth(_Metrics c, MushafWordElement e) {
+    if (e.type == 'ayah_end') {
+      final t = '\u06DD${e.numberAr ?? ''}';
+      return c.widths.putIfAbsent('E$t', () => _measure(c, t, ayahMark: true));
+    }
+    final t = e.text ?? '';
+    return c.widths.putIfAbsent('W$t', () => _measure(c, t, ayahMark: false));
+  }
+
+  double _lineWidth(_Metrics c, MushafLine line) {
     if (line.elements.isEmpty) return 0;
     var w = 0.0;
     for (final e in line.elements) {
-      w += _elementWidth(e);
+      w += _elementWidth(c, e);
     }
-    return w + _spaceWidth * (line.elements.length - 1);
+    return w + _spaceOf(c) * (line.elements.length - 1);
   }
 
   /// Narrowest the line can get by squeezing its word gaps by [maxTighten].
-  double _lineMinWidth(MushafLine line) {
+  double _lineMinWidth(_Metrics c, MushafLine line) {
     final gaps = line.elements.length - 1;
-    if (gaps <= 0) return _lineWidth(line);
-    return _lineWidth(line) - _spaceWidth * maxTighten * gaps;
+    if (gaps <= 0) return _lineWidth(c, line);
+    return _lineWidth(c, line) - _spaceOf(c) * maxTighten * gaps;
   }
 
   // ───────────── Balancing ─────────────
 
   /// The page's lines with words redistributed for even widths. Same line
   /// numbers and the same words in the same order as [getPage].
-  List<MushafLine> balancedLines(int pageNumber) {
-    _syncWeight();
-    final cached = _balanced[pageNumber];
+  List<MushafLine> balancedLines(int pageNumber) =>
+      _balancedFor(_syncCurrent(), pageNumber);
+
+  List<MushafLine> _balancedFor(_Metrics c, int pageNumber) {
+    final cached = c.balanced[pageNumber];
     if (cached != null) return cached;
 
     final page = _pages[pageNumber];
@@ -297,11 +346,11 @@ class MushafDataService extends ChangeNotifier {
 
     final result = _skipBalancePages.contains(pageNumber)
         ? page.lines
-        : _balancePage(page);
-    return _balanced[pageNumber] = result;
+        : _balancePage(c, page);
+    return c.balanced[pageNumber] = result;
   }
 
-  List<MushafLine> _balancePage(MushafPageData page) {
+  List<MushafLine> _balancePage(_Metrics c, MushafPageData page) {
     final lines = [...page.lines]
       ..sort((a, b) => a.lineNumber.compareTo(b.lineNumber));
 
@@ -314,7 +363,7 @@ class MushafDataService extends ChangeNotifier {
           lines[j].lineNumber == lines[j - 1].lineNumber + 1) {
         j++;
       }
-      out.addAll(_balanceRun(lines.sublist(i, j)));
+      out.addAll(_balanceRun(c, lines.sublist(i, j)));
       i = j;
     }
     return out;
@@ -327,7 +376,7 @@ class MushafDataService extends ChangeNotifier {
         last.ayah == quran.getVerseCount(last.surah);
   }
 
-  List<MushafLine> _balanceRun(List<MushafLine> run) {
+  List<MushafLine> _balanceRun(_Metrics c, List<MushafLine> run) {
     // A surah's last line is short by design: leave its words alone and mark
     // it so the page draws it at natural width.
     final endsSurah = _endsSurah(run.last);
@@ -351,7 +400,7 @@ class MushafDataService extends ChangeNotifier {
     }
     if (units.length < body.length) return [...body, ...tail];
 
-    final groups = _partition(units, body.length);
+    final groups = _partition(c, units, body.length);
     if (groups == null) return [...body, ...tail];
 
     return [
@@ -368,15 +417,17 @@ class MushafDataService extends ChangeNotifier {
   /// Too-wide lines cost twice as much as too-narrow ones. Returns null if
   /// no valid split exists, and the caller keeps the original lines.
   List<List<List<MushafWordElement>>>? _partition(
+    _Metrics c,
     List<List<MushafWordElement>> units,
     int k,
   ) {
     final n = units.length;
+    final space = _spaceOf(c);
     final p = List<double>.filled(n + 1, 0);
     for (var i = 0; i < n; i++) {
       var w = 0.0;
       for (final e in units[i]) {
-        w += _elementWidth(e) + _spaceWidth;
+        w += _elementWidth(c, e) + space;
       }
       p[i + 1] = p[i] + w;
     }
@@ -395,9 +446,9 @@ class MushafDataService extends ChangeNotifier {
           final prev = dp[m - 1][i];
           if (prev == inf) continue;
           final d = p[j] - p[i] - target;
-          final c = prev + (d > 0 ? 2 * d * d : d * d);
-          if (c < dp[m][j]) {
-            dp[m][j] = c;
+          final cost = prev + (d > 0 ? 2 * d * d : d * d);
+          if (cost < dp[m][j]) {
+            dp[m][j] = cost;
             cut[m][j] = i;
           }
         }
@@ -417,35 +468,46 @@ class MushafDataService extends ChangeNotifier {
 
   // ───────────── Font size ─────────────
 
-  /// Finds the widest balanced line in the book, once per text weight, and
-  /// caches it. Runs in small chunks so it never freezes a frame.
-  Future<void> _warmUpMaxNaturalWidth() async {
-    if (_isWarmingUp || _pages.isEmpty) return;
-    _syncWeight();
-    final weight = _cacheWeight;
-    if (_maxWeight == weight && _maxNaturalWidthAtReference != null) return;
+  /// Makes sure the widest-line width for [c] is known: from the saved value,
+  /// or by scanning the book once. Safe to call many times at once.
+  Future<void> _ensureMax(_Metrics c, {bool background = false}) {
+    if (_maxWidths.containsKey(c.id)) return Future.value();
+    return _inFlight[c.id] ??= _doEnsure(c, background).whenComplete(() {
+      // A block body on purpose: an arrow function would return the removed
+      // future, and whenComplete would then wait on itself forever.
+      _inFlight.remove(c.id);
+    });
+  }
 
-    _isWarmingUp = true;
+  Future<void> _doEnsure(_Metrics c, bool background) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = '${_maxWidthCacheKey}_w$weight';
+    final key = '${_maxWidthCacheKey}_f${c.family}_w${c.weight}';
 
-    final cached = prefs.getDouble(key);
-    if (cached != null) {
-      _setMax(cached, weight);
-      _isWarmingUp = false;
-      notifyListeners();
-      return;
+    var width = prefs.getDouble(key);
+    if (width == null) {
+      width = await _scanMax(c, background: background);
+      await prefs.setDouble(key, width);
     }
+    _maxWidths[c.id] = width;
 
+    if (_cur?.id == c.id) {
+      _fontSizeCache.clear();
+      notifyListeners();
+    }
+  }
+
+  /// Widest balanced line in the book at the reference size. Runs in small
+  /// chunks so it never freezes a frame; background scans go even slower.
+  Future<double> _scanMax(_Metrics c, {required bool background}) async {
     double maxWidth = 0;
     int maxPage = 0, maxLine = 0;
     final stats = <_LineStat>[];
 
     for (var n = 1; n <= 604; n++) {
-      for (final line in balancedLines(n)) {
+      for (final line in _balancedFor(c, n)) {
         // Measured after the allowed squeeze, so one dense line can't shrink
         // the font of the whole book more than it needs to.
-        final w = _lineMinWidth(line);
+        final w = _lineMinWidth(c, line);
         if (w > maxWidth) {
           maxWidth = w;
           maxPage = n;
@@ -456,47 +518,76 @@ class MushafDataService extends ChangeNotifier {
             _LineStat(
               n,
               line.lineNumber,
-              _lineWidth(line),
+              _lineWidth(c, line),
               line.elements.length - 1,
             ),
           );
         }
       }
-      if (n % 8 == 0) await Future.delayed(Duration.zero);
-    }
-
-    // The weight changed while we were measuring: start over.
-    if (MushafColorSettings().textWeight != weight) {
-      _isWarmingUp = false;
-      return _warmUpMaxNaturalWidth();
+      if (background) {
+        if (n % 2 == 0) {
+          await Future.delayed(const Duration(milliseconds: 2));
+        }
+      } else if (n % 8 == 0) {
+        await Future.delayed(Duration.zero);
+      }
     }
 
     // Small safety margin for shaping across word boundaries.
     maxWidth *= 1.01;
 
     debugPrint(
-      'Widest balanced mushaf line: page $maxPage line $maxLine '
+      'Widest balanced mushaf line (${c.id}): page $maxPage line $maxLine '
       '(${maxWidth.toStringAsFixed(1)}px at ${_referenceFontSize}pt)',
     );
+    if (kDebugMode) _debugReport(c, stats, maxWidth);
 
-    if (kDebugMode) _debugReport(stats, maxWidth);
+    return maxWidth;
+  }
 
-    await prefs.setDouble(key, maxWidth);
-    _setMax(maxWidth, weight);
-    _isWarmingUp = false;
-    notifyListeners();
+  /// Measures every font and weight that isn't saved yet, one at a time,
+  /// starting with the current font. Runs once; results are saved.
+  Future<void> _precomputeAll() async {
+    if (_precomputing) return;
+    _precomputing = true;
+    try {
+      final current = MushafFontSettings().font;
+      final fonts = [
+        current,
+        ...MushafFontSettings.fonts.where((f) => f.key != current.key),
+      ];
+      final currentWeight = MushafColorSettings().textWeight;
+      final weights = [
+        currentWeight,
+        ..._allWeights.where((w) => w != currentWeight),
+      ];
+
+      for (final f in fonts) {
+        for (final w in weights) {
+          final c = _Metrics(f.family, f.ayahFamily, w);
+          if (_maxWidths.containsKey(c.id)) continue;
+          await _ensureMax(c, background: true);
+          await Future.delayed(const Duration(milliseconds: 30));
+        }
+      }
+    } catch (e) {
+      debugPrint('Mushaf background scan stopped: $e');
+    } finally {
+      _precomputing = false;
+    }
   }
 
   /// Debug only: how much extra space each line needs per word gap at the
   /// chosen size, in "spaces". Negative means the line is squeezed.
-  void _debugReport(List<_LineStat> stats, double maxWidth) {
-    if (stats.isEmpty || _spaceWidth <= 0) return;
+  void _debugReport(_Metrics c, List<_LineStat> stats, double maxWidth) {
+    final space = _spaceOf(c);
+    if (stats.isEmpty || space <= 0) return;
     final extras = <double>[];
     _LineStat? worst;
     var worstExtra = -double.infinity;
     for (final s in stats) {
       if (s.gaps <= 0) continue;
-      final e = (maxWidth - s.width) / (s.gaps * _spaceWidth);
+      final e = (maxWidth - s.width) / (s.gaps * space);
       extras.add(e);
       if (e > worstExtra) {
         worstExtra = e;
@@ -507,7 +598,7 @@ class MushafDataService extends ChangeNotifier {
     extras.sort();
     double at(double q) => extras[((extras.length - 1) * q).round()];
     debugPrint(
-      'Mushaf justification, extra space per gap (in spaces): '
+      'Mushaf justification (${c.id}), extra space per gap (in spaces): '
       'median ${at(0.5).toStringAsFixed(2)}, '
       '95% ${at(0.95).toStringAsFixed(2)}, '
       'worst ${worstExtra.toStringAsFixed(2)} '
@@ -515,26 +606,21 @@ class MushafDataService extends ChangeNotifier {
     );
   }
 
-  void _setMax(double width, int weight) {
-    _maxNaturalWidthAtReference = width;
-    _maxWeight = weight;
-    _fontSizeCache.clear();
-  }
-
-  /// Fast and safe to call from build(). Returns the fallback while the
-  /// widest-line scan for the current weight is still running.
+  /// Fast and safe to call from build(). Returns the fallback only while the
+  /// size for the current font is still being measured (see [isSizeReady]).
   double computeFixedFontSize(
     double availableWidth, {
     int textScale = 20,
     double minFont = 12,
     double maxFont = 68,
   }) {
-    _syncWeight();
+    final c = _syncCurrent();
     final normalizedScale = textScale.clamp(20, 40).toInt();
     final scaleFactor = normalizedScale / 20.0;
 
-    if (_maxNaturalWidthAtReference == null || _maxWeight != _cacheWeight) {
-      unawaited(_warmUpMaxNaturalWidth());
+    final widest = _maxWidths[c.id];
+    if (widest == null) {
+      _kick(c);
       return (_fallbackFontSize * scaleFactor)
           .clamp(minFont, maxFont)
           .toDouble();
@@ -545,9 +631,7 @@ class MushafDataService extends ChangeNotifier {
     if (cached != null) return cached;
 
     final fontSize =
-        ((availableWidth / _maxNaturalWidthAtReference!) *
-                _referenceFontSize *
-                scaleFactor)
+        ((availableWidth / widest) * _referenceFontSize * scaleFactor)
             .clamp(minFont, maxFont)
             .toDouble();
 

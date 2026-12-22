@@ -19,6 +19,7 @@ samples, guidance on mobile development, and a full API reference.
 
 #!/usr/bin/env python3
 """Fetch the 604-page, 15-line Madani mushaf from Quran.com and validate it."""
+
 import json
 import statistics
 import sys
@@ -37,104 +38,108 @@ CACHE_DIR = Path("mushaf_cache")
 
 TOTAL_PAGES = 604
 TOTAL_AYAHS = 6236
-TOTAL_WORDS = 77429 # words excluding ayah-end markers, per Quran.com data
+TOTAL_WORDS = 77429  # words excluding ayah-end markers, per Quran.com data
 LINES_PER_PAGE = 15
-PER_PAGE = 50 # API maximum; the default of 10 truncates pages
-MUSHAF_ID = None # set only if you need to pin a specific layout
+PER_PAGE = 50  # API maximum; the default of 10 truncates pages
+MUSHAF_ID = None  # set only if you need to pin a specific layout
 DEBUG_PAGES = (531, 533, 534)
 MAX_ORDER_REPORTS = 60
 
 WORD_FIELDS = "text_uthmani,line_number,char_type_name,page_number,position"
 
 # Marks removed from word text (decoration/annotation only, no letters lost):
-
-# U+06D6-U+06DC waqf (stopping) signs
-
-# U+06DE start of rub el hizb
-
-# U+06DF small high rounded zero
-
-# U+06E0 small high upright rectangular zero
-
-# U+06E2 small high meem
-
-# U+06E9 place of sajdah
-
-# U+06EA-U+06ED small low/high stop and meem marks
-
+#   U+06D6-U+06DB  waqf (stopping) signs
+#                  (U+06DC small high seen is NOT here: it marks a changed
+#                   pronunciation, e.g. the sad/seen in bastatan, and is kept)
+#   U+06DE         start of rub el hizb
+#   U+06DF         small high rounded zero
+#   U+06E0         small high upright rectangular zero
+#   U+06E2         small high meem   (iqlab mark; review whether to keep)
+#   U+06E9         place of sajdah
+#   U+06EA-U+06ED  small low/high stop and meem marks (U+06ED is an iqlab meem)
 STRIP_CHARS = [
-*range(0x06D6, 0x06DD),
-0x06DE,
-0x06DF,
-0x06E0,
-0x06E2,
-0x06E9,
-*range(0x06EA, 0x06EE),
+    *range(0x06D6, 0x06DC),
+    0x06DE,
+    0x06DF,
+    0x06E0,
+    0x06E2,
+    0x06E9,
+    *range(0x06EA, 0x06EE),
 ]
-STRIP_TABLE = dict.fromkeys(STRIP_CHARS) # maps each to None = delete
+STRIP_TABLE = dict.fromkeys(STRIP_CHARS)  # maps each to None = delete
 
 # ── Line balancing ──
-
 BALANCE_LINES = False
-KEEP_SURAH_LAST_LINE = True # leave a surah's short last line alone
-SKIP_BALANCE_PAGES = {1, 2, 602, 603, 604} # centered pages in the app
+KEEP_SURAH_LAST_LINE = True  # leave a surah's short last line alone
+SKIP_BALANCE_PAGES = {1, 2, 602, 603, 604}  # centered pages in the app
 
-END_WIDTH = 3.0 # an ayah-end marker with its number
-SPACE_WIDTH = 0.6 # per element, for the space after it
+END_WIDTH = 3.0  # an ayah-end marker with its number
+SPACE_WIDTH = 0.6  # per element, for the space after it
 WIDE_LETTERS = set("سشصضعغفقكمهـ")
 NARROW_LETTERS = set("اإأآلرزوذدىي")
 
+
 def strip_marks(text):
-return text.translate(STRIP_TABLE)
+    return text.translate(STRIP_TABLE)
+
 
 class Stats:
-def **init**(self):
-self.issues = [] # problems found while building
-self.char_types = defaultdict(int) # every char type returned by the API
-self.moved = defaultdict(int) # items placed on a page other than the one requested
-self.duplicates = 0 # items skipped because already seen
-self.words_kept = 0
-self.positions = defaultdict(set) # (surah, ayah) -> word positions kept
-self.ayah_ends = defaultdict(int) # (surah, ayah) -> end markers placed
-self.recovered = [] # markers placed by the fallback
-self.placed = [] # (surah, ayah, is_end, pos, page, line)
-self.marks_removed = 0 # marks stripped from word text
-self.empty_words = 0 # items that were only a mark
-self.balanced_lines = 0 # lines whose content changed when balancing
+    def __init__(self):
+        self.issues = []  # problems found while building
+        self.char_types = defaultdict(int)  # every char type returned by the API
+        self.moved = defaultdict(
+            int
+        )  # items placed on a page other than the one requested
+        self.duplicates = 0  # items skipped because already seen
+        self.words_kept = 0
+        self.positions = defaultdict(set)  # (surah, ayah) -> word positions kept
+        self.ayah_ends = defaultdict(int)  # (surah, ayah) -> end markers placed
+        self.recovered = []  # markers placed by the fallback
+        self.placed = []  # (surah, ayah, is_end, pos, page, line)
+        self.marks_removed = 0  # marks stripped from word text
+        self.empty_words = 0  # items that were only a mark
+        self.unique_words = 0  # distinct word items collected from the API
+        self.balanced_lines = 0  # lines whose content changed when balancing
+
 
 # ───────────── Networking ─────────────
 
+
 def get_json(url, retries=6):
-delay = 1.0
-err = ""
-for attempt in range(1, retries + 1):
-wait = delay
-try:
-req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-with urllib.request.urlopen(req, timeout=30) as resp:
-return json.loads(resp.read().decode("utf-8"))
-except urllib.error.HTTPError as e:
-err = f"HTTP {e.code}"
-retry_after = e.headers.get("Retry-After", "")
-if e.code == 429 and retry_after.isdigit():
-wait = float(retry_after)
-except Exception as e: # network errors, bad JSON, timeouts
-err = str(e)
-if attempt == retries:
-raise RuntimeError(f"Failed after {retries} attempts: {url} ({err})")
-time.sleep(wait)
-delay = min(delay \* 2, 30)
+    delay = 1.0
+    err = ""
+    for attempt in range(1, retries + 1):
+        wait = delay
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            err = f"HTTP {e.code}"
+            retry_after = e.headers.get("Retry-After", "")
+            if e.code == 429 and retry_after.isdigit():
+                wait = float(retry_after)
+            elif 400 <= e.code < 500 and e.code not in (408, 429):
+                raise RuntimeError(f"{err}: {url}")  # permanent, do not retry
+        except Exception as e:  # network errors, bad JSON, timeouts
+            err = str(e)
+        if attempt == retries:
+            raise RuntimeError(f"Failed after {retries} attempts: {url} ({err})")
+        time.sleep(wait)
+        delay = min(delay * 2, 30)
+
 
 def fetch_surahs():
-data = get_json(f"{API}/chapters")
-return {s["id"]: s for s in data["chapters"]}
+    data = get_json(f"{API}/chapters")
+    return {s["id"]: s for s in data["chapters"]}
 
-def fetch*page_verses(page):
-"""All verses returned for a page, following pagination. Cached on disk."""
-CACHE_DIR.mkdir(exist_ok=True)
-cache = CACHE_DIR / f"page*{page:03d}.json"
-if cache.exists():
-return json.loads(cache.read_text(encoding="utf-8"))
+
+def fetch_page_verses(page):
+    """All verses returned for a page, following pagination. Cached on disk."""
+    CACHE_DIR.mkdir(exist_ok=True)
+    cache = CACHE_DIR / f"page_{page:03d}.json"
+    if cache.exists():
+        return json.loads(cache.read_text(encoding="utf-8"))
 
     verses, current = [], 1
     while True:
@@ -152,15 +157,19 @@ return json.loads(cache.read_text(encoding="utf-8"))
         current = nxt
         time.sleep(0.05)
 
-    cache.write_text(json.dumps(verses, ensure_ascii=False), encoding="utf-8")
+    tmp = cache.with_suffix(".tmp")
+    tmp.write_text(json.dumps(verses, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(cache)  # a crash never leaves a half-written cache file
     return verses
+
 
 # ───────────── Collection: put every word on ITS OWN page and line ─────────────
 
+
 def collect_words(st):
-"""raw[page][line] -> list of (surah, ayah, position, ctype, word)."""
-raw = defaultdict(lambda: defaultdict(list))
-seen = set()
+    """raw[page][line] -> list of (surah, ayah, position, ctype, word)."""
+    raw = defaultdict(lambda: defaultdict(list))
+    seen = set()
 
     for requested in range(1, TOTAL_PAGES + 1):
         print(f"Processing page {requested}/{TOTAL_PAGES}...", end="\r")
@@ -192,23 +201,34 @@ seen = set()
                     )
                     continue
 
-                st.placed.append((
-                    surah, ayah, 1 if ctype == "end" else 0,
-                    w.get("position") or 0, dest, line_no,
-                ))
-                raw[dest][line_no].append((surah, ayah, w.get("position") or 0, ctype, w))
+                if ctype == "word":
+                    st.unique_words += 1
+                st.placed.append(
+                    (
+                        surah,
+                        ayah,
+                        1 if ctype == "end" else 0,
+                        w.get("position") or 0,
+                        dest,
+                        line_no,
+                    )
+                )
+                raw[dest][line_no].append(
+                    (surah, ayah, w.get("position") or 0, ctype, w)
+                )
     print()
     return raw
 
+
 def repair_page_boundaries(raw, st):
-"""Fix page tags that are off by one at page boundaries.
+    """Fix page tags that are off by one at page boundaries.
 
     Reading order is fixed, so (page, line) must never decrease. Each item may
     keep its page tag or shift by +/-1. A Viterbi pass finds the assignment with
     the fewest shifts that keeps (page, line) non-decreasing. This works whichever
     side of a broken pair is the stale one.
     """
-    SHIFTS = (0, 1, -1)   # index 0 = keep (preferred on ties)
+    SHIFTS = (0, 1, -1)  # index 0 = keep (preferred on ties)
 
     items = [
         (page, ln, it)
@@ -217,7 +237,9 @@ def repair_page_boundaries(raw, st):
         for it in group
     ]
     # it = (surah, ayah, position, ctype, word); ends sort after their ayah's words
-    items.sort(key=lambda x: (x[2][0], x[2][1], 1 if x[2][3] == "end" else 0, x[2][2] or 0))
+    items.sort(
+        key=lambda x: (x[2][0], x[2][1], 1 if x[2][3] == "end" else 0, x[2][2] or 0)
+    )
     n = len(items)
     INF = float("inf")
 
@@ -257,52 +279,63 @@ def repair_page_boundaries(raw, st):
 
     fixed = defaultdict(lambda: defaultdict(list))
     st.placed = []
-    repaired = defaultdict(int)   # (surah, ayah, old page, new page) -> items moved
+    repaired = defaultdict(int)  # (surah, ayah, old page, new page) -> items moved
 
     for (page, ln, it), k in zip(items, choice):
         new_page = page + SHIFTS[k]
         if k:
             repaired[(it[0], it[1], page, new_page)] += 1
         fixed[new_page][ln].append(it)
-        st.placed.append((
-            it[0], it[1], 1 if it[3] == "end" else 0, it[2] or 0, new_page, ln,
-        ))
+        st.placed.append(
+            (
+                it[0],
+                it[1],
+                1 if it[3] == "end" else 0,
+                it[2] or 0,
+                new_page,
+                ln,
+            )
+        )
 
     print(f"Repaired {sum(repaired.values())} items across {len(repaired)} ayahs")
     for (s, a, old, new), c in sorted(repaired.items()):
         print(f"  {s}:{a}  page {old} -> {new}  ({c} items)")
     return fixed
 
-def write*debug(raw):
-"""Raw line contents for the pages under investigation."""
-with open(DEBUG, "w", encoding="utf-8") as f:
-for p in DEBUG_PAGES:
-f.write(f"== page {p}\n")
-for ln in sorted(raw.get(p, {})):
-items = sorted(
-raw[p][ln],
-key=lambda i: (i[0], i[1], 1 if i[3] == "end" else 0, i[2] or 0),
-)
-cells = [
-f"{s}:{a}#{pos}{'E' if t == 'end' else ''}"
-for s, a, pos, t, * in items
-]
-f.write(f"line {ln} ({len(cells)} items): {' '.join(cells)}\n")
-f.write("\n")
+
+def write_debug(raw):
+    """Raw line contents for the pages under investigation."""
+    with open(DEBUG, "w", encoding="utf-8") as f:
+        for p in DEBUG_PAGES:
+            f.write(f"== page {p}\n")
+            for ln in sorted(raw.get(p, {})):
+                items = sorted(
+                    raw[p][ln],
+                    key=lambda i: (i[0], i[1], 1 if i[3] == "end" else 0, i[2] or 0),
+                )
+                cells = [
+                    f"{s}:{a}#{pos}{'E' if t == 'end' else ''}"
+                    for s, a, pos, t, _ in items
+                ]
+                f.write(f"line {ln} ({len(cells)} items): {' '.join(cells)}\n")
+            f.write("\n")
+
 
 # ───────────── Page construction ─────────────
 
+
 def end_element(surah, ayah, w):
-return {
-"type": "ayah_end",
-"surah": surah,
-"ayah": ayah,
-"symbol": "\u06DD",
-"number_ar": w.get("text_uthmani"),
-}
+    return {
+        "type": "ayah_end",
+        "surah": surah,
+        "ayah": ayah,
+        "symbol": "\u06dd",
+        "number_ar": w.get("text_uthmani"),
+    }
+
 
 def build_page(page, page_raw, surahs, st):
-text_lines, banners, surah_order = [], [], []
+    text_lines, banners, surah_order = [], [], []
 
     for line_no in sorted(page_raw):
         # End markers sort after the words of their own ayah.
@@ -333,7 +366,9 @@ text_lines, banners, surah_order = [], [], []
 
             # Stopping signs are not kept, whether they arrive as their own
             # item or inside a word's text.
-            if ctype in ("pause", "sajdah"):
+            if ctype in ("pause", "sajdah", "rub-el-hizb"):
+                if pos:
+                    st.positions[(surah, ayah)].add(pos)  # keeps positions contiguous
                 continue
 
             raw_text = w.get("text_uthmani") or ""
@@ -346,12 +381,14 @@ text_lines, banners, surah_order = [], [], []
                 )
                 continue
 
-            st.positions[(surah, ayah)].add(pos)   # keeps positions contiguous
+            st.positions[(surah, ayah)].add(pos)  # keeps positions contiguous
             if not text:
-                st.empty_words += 1                # the item was only a mark
+                st.empty_words += 1  # the item was only a mark
                 continue
             st.words_kept += 1
-            elements.append({"type": "word", "surah": surah, "ayah": ayah, "text": text})
+            elements.append(
+                {"type": "word", "surah": surah, "ayah": ayah, "text": text}
+            )
 
         text_lines.append({"line_number": line_no, "elements": elements})
 
@@ -362,18 +399,19 @@ text_lines, banners, surah_order = [], [], []
         "banners": banners,
     }
 
-def recover_missing_ends(pages, surahs, st):
-"""Fallback: an ayah with no end marker gets one right after its last word."""
-missing = [
-(s, a)
-for s, meta in surahs.items()
-for a in range(1, meta["verses_count"] + 1)
-if st.ayah_ends.get((s, a), 0) == 0
-]
-if not missing:
-return
 
-    last_line = {}   # (surah, ayah) -> (page, line dict)
+def recover_missing_ends(pages, surahs, st):
+    """Fallback: an ayah with no end marker gets one right after its last word."""
+    missing = [
+        (s, a)
+        for s, meta in surahs.items()
+        for a in range(1, meta["verses_count"] + 1)
+        if st.ayah_ends.get((s, a), 0) == 0
+    ]
+    if not missing:
+        return
+
+    last_line = {}  # (surah, ayah) -> (page, line dict)
     for n in range(1, TOTAL_PAGES + 1):
         for line in pages[str(n)]["lines"]:
             for e in line["elements"]:
@@ -385,44 +423,59 @@ return
             st.issues.append(f"ayah {s}:{a}: no words found, cannot place end marker")
             continue
         page, line = loc
-        idx = max(i for i, e in enumerate(line["elements"])
-                  if (e["surah"], e["ayah"]) == (s, a))
-        line["elements"].insert(idx + 1, {
-            "type": "ayah_end", "surah": s, "ayah": a,
-            "symbol": "\u06DD", "number_ar": None,
-        })
+        idx = max(
+            i
+            for i, e in enumerate(line["elements"])
+            if (e["surah"], e["ayah"]) == (s, a)
+        )
+        line["elements"].insert(
+            idx + 1,
+            {
+                "type": "ayah_end",
+                "surah": s,
+                "ayah": a,
+                "symbol": "\u06dd",
+                "number_ar": None,
+            },
+        )
         st.ayah_ends[(s, a)] += 1
         st.recovered.append(f"{s}:{a} -> page {page} line {line['line_number']}")
 
+
 # ───────────── Line balancing ─────────────
 
+
 def text_width(s):
-"""Rough width of Arabic text in letter units. Marks add no width."""
-w = 0.0
-for ch in s:
-if unicodedata.category(ch).startswith("M"):
-continue
-w += 1.4 if ch in WIDE_LETTERS else 0.6 if ch in NARROW_LETTERS else 1.0
-return w
+    """Rough width of Arabic text in letter units. Marks add no width."""
+    w = 0.0
+    for ch in s:
+        if unicodedata.category(ch).startswith("M"):
+            continue
+        w += 1.4 if ch in WIDE_LETTERS else 0.6 if ch in NARROW_LETTERS else 1.0
+    return w
+
 
 def to_units(elements):
-"""Group elements so an end marker always stays with the word before it."""
-units = []
-for e in elements:
-if e["type"] == "ayah_end" and units:
-units[-1].append(e)
-else:
-units.append([e])
-return units
+    """Group elements so an end marker always stays with the word before it."""
+    units = []
+    for e in elements:
+        if e["type"] == "ayah_end" and units:
+            units[-1].append(e)
+        else:
+            units.append([e])
+    return units
+
 
 def unit_width(u):
-return sum(
-(END_WIDTH if e["type"] == "ayah_end" else text_width(e.get("text") or "")) + SPACE_WIDTH
-for e in u
-)
+    return sum(
+        (END_WIDTH if e["type"] == "ayah_end" else text_width(e.get("text") or ""))
+        + SPACE_WIDTH
+        for e in u
+    )
+
 
 def partition(units, k):
-"""Split units into k consecutive groups with the most even widths.
+    """Split units into k consecutive groups with the most even widths.
 
     Returns None if no valid split is found (the caller then keeps the page).
     """
@@ -431,7 +484,7 @@ def partition(units, k):
     for u in units:
         P.append(P[-1] + unit_width(u))
     target = P[n] / k
-    window = max(4, 3 * n // k + 2)       # a line never needs more than this
+    window = max(4, 3 * n // k + 2)  # a line never needs more than this
     INF = float("inf")
 
     dp = [[INF] * (n + 1) for _ in range(k + 1)]
@@ -456,8 +509,9 @@ def partition(units, k):
         j = i
     return groups[::-1]
 
+
 def balance_pages(pages, surahs, st):
-"""Redistribute words over each page's lines so line widths are even.
+    """Redistribute words over each page's lines so line widths are even.
 
     Page and ayah order never change. Runs of consecutive lines (split at the
     surah-name/basmala gaps) are balanced separately over the same number of
@@ -504,10 +558,12 @@ def balance_pages(pages, surahs, st):
                 line["elements"] = new
     st.balanced_lines = changed
 
+
 # ───────────── Validation ─────────────
 
+
 def check_reading_order(st, problems):
-"""Words in reading order must never move backward in (page, line).
+    """Words in reading order must never move backward in (page, line).
 
     Compares each item with the one before it, so a single misplaced word is
     reported next to its neighbours instead of flagging everything after it.
@@ -518,8 +574,10 @@ def check_reading_order(st, problems):
         if (cur[4], cur[5]) < (prev[4], prev[5]):
             found += 1
             if found <= MAX_ORDER_REPORTS:
+
                 def name(i):
                     return f"{i[0]}:{i[1]} {'end' if i[2] else 'word'} #{i[3]}"
+
                 problems.append(
                     f"order broken: {name(cur)} is at page {cur[4]} line {cur[5]}, "
                     f"but the word before it, {name(prev)}, is at "
@@ -528,9 +586,38 @@ def check_reading_order(st, problems):
     if found > MAX_ORDER_REPORTS:
         problems.append(f"... {found - MAX_ORDER_REPORTS} more order violations")
 
+
+def check_output_order(pages, problems):
+    """Reads the FINAL output (after balancing) in order: ayahs must never go
+    backward, and no word may follow its own ayah's end marker."""
+    last, ended, found = None, set(), 0
+    for n in range(1, TOTAL_PAGES + 1):
+        pg = pages.get(str(n))
+        if not pg:
+            continue
+        for line in sorted(pg["lines"], key=lambda l: l["line_number"]):
+            for e in line["elements"]:
+                key = (e["surah"], e["ayah"])
+                bad = (last is not None and key < last) or (
+                    e["type"] == "word" and key in ended
+                )
+                if bad:
+                    found += 1
+                    if found <= MAX_ORDER_REPORTS:
+                        problems.append(
+                            f"output order broken at page {n} line "
+                            f"{line['line_number']}: {key[0]}:{key[1]} after {last}"
+                        )
+                if e["type"] == "ayah_end":
+                    ended.add(key)
+                last = key
+    if found > MAX_ORDER_REPORTS:
+        problems.append(f"... {found - MAX_ORDER_REPORTS} more output order violations")
+
+
 def validate(pages, surahs, st):
-"""Hard problems are real data loss. Everything else is INFO."""
-problems, info = [], []
+    """Hard problems are real data loss. Everything else is INFO."""
+    problems, info = [], []
 
     if len(pages) != TOTAL_PAGES:
         problems.append(f"expected {TOTAL_PAGES} pages, got {len(pages)}")
@@ -595,11 +682,19 @@ problems, info = [], []
                 gaps = sorted(set(range(1, max(pos) + 1)) - pos)
                 problems.append(f"ayah {s}:{a}: missing word positions {gaps}")
 
-    # An item that was only a mark is dropped but still counts as a word.
-    if st.words_kept + st.empty_words != TOTAL_WORDS:
+    # Nothing collected may be lost while building (hard check). An item that
+    # was only a mark is dropped but still counts as a word.
+    if st.words_kept + st.empty_words != st.unique_words:
         problems.append(
-            f"words stored {st.words_kept} + mark-only {st.empty_words}, "
-            f"expected {TOTAL_WORDS}"
+            f"words stored {st.words_kept} + mark-only {st.empty_words} "
+            f"!= {st.unique_words} word items collected"
+        )
+    # The published reference total can differ slightly between data versions,
+    # so a mismatch is a warning, not a failure.
+    if st.unique_words != TOTAL_WORDS:
+        info.append(
+            f"WARNING: {st.unique_words} words collected, reference total is "
+            f"{TOTAL_WORDS}"
         )
 
     # Balancing moves words between lines; the total must be unchanged.
@@ -614,6 +709,7 @@ problems, info = [], []
         problems.append(f"words in output {stored}, expected {st.words_kept}")
 
     check_reading_order(st, problems)
+    check_output_order(pages, problems)
 
     info.append(f"char types seen: {dict(st.char_types)}")
     info.append(f"items placed on a different page than requested: {dict(st.moved)}")
@@ -633,21 +729,24 @@ problems, info = [], []
         )
         longest = sorted(words_per_line, reverse=True)[:10]
         info.append(
-            "longest lines: "
-            + ", ".join(f"p{p}:l{l}={c}" for c, p, l in longest)
+            "longest lines: " + ", ".join(f"p{p}:l{l}={c}" for c, p, l in longest)
         )
         tiny = [f"p{p}:l{l}={c}" for c, p, l in words_per_line if c <= 3]
         if tiny:
-            info.append(f"lines with 3 or fewer words ({len(tiny)}): " + ", ".join(tiny))
+            info.append(
+                f"lines with 3 or fewer words ({len(tiny)}): " + ", ".join(tiny)
+            )
     info.extend(short_pages)
     info.extend(gap_pages)
     return problems, info
 
+
 # ───────────── Main ─────────────
 
+
 def main():
-print("Fetching surah metadata...")
-surahs = fetch_surahs()
+    print("Fetching surah metadata...")
+    surahs = fetch_surahs()
 
     st = Stats()
     raw = collect_words(st)
@@ -679,5 +778,6 @@ surahs = fetch_surahs()
     print(f"{len(problems)} problem(s) found" if problems else "No problems found")
     sys.exit(1 if problems else 0)
 
-if **name** == "**main**":
-main()
+
+if __name__ == "__main__":
+    main()

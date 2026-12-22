@@ -6,6 +6,7 @@ import 'package:quran/quran.dart' as quran;
 
 import 'package:saleti/data/juz_data.dart';
 import 'package:saleti/utils/mushaf_color_settings.dart';
+import 'package:saleti/utils/mushaf_font_settings.dart';
 
 import 'package:saleti/utils/mushaf_data_service.dart';
 
@@ -23,6 +24,7 @@ typedef _LineLayoutKey = (
   Color ayahEndColor,
   Color textColor,
   int textWeight,
+  String fontFamily,
 );
 
 class _JustifiedLine {
@@ -59,6 +61,10 @@ class MushafTextPage extends StatelessWidget {
   });
 
   static const int _totalSlots = 15;
+
+  // Where the juz and surah labels sit, as a share of the page height from
+  // the top. Was 0.02; smaller moves them up.
+  static const double _cornerLabelTop = 0.011;
 
   // Justification tuning.
   // Spaces widen first, by at most this fraction of a space per gap...
@@ -206,6 +212,12 @@ class MushafTextPage extends StatelessWidget {
       );
     }
 
+    // The size for this font isn't known yet (first time it is used): show a
+    // spinner instead of the page at a wrong size.
+    if (!MushafDataService().isSizeReady) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     final colors = MushafColorSettings();
     final brightness = isDarkMode ? Brightness.dark : Brightness.light;
@@ -258,7 +270,7 @@ class MushafTextPage extends StatelessWidget {
 
             if (!isLectureMode) ...[
               Positioned(
-                top: height * 0.02,
+                top: height * _cornerLabelTop,
 
                 right: width * 0.20,
 
@@ -266,7 +278,7 @@ class MushafTextPage extends StatelessWidget {
               ),
 
               Positioned(
-                top: height * 0.02,
+                top: height * _cornerLabelTop,
 
                 left: width * 0.2,
 
@@ -485,12 +497,23 @@ class MushafTextPage extends StatelessWidget {
     );
   }
 
+  // Same line box (Amiri's) for every font, so labels and banners sit at the
+  // same height whichever font is chosen. See the note in _buildTextLine.
+  StrutStyle _strut(double size, {double? height}) => StrutStyle(
+    fontFamily: kQuranFontFamily,
+    fontSize: size,
+    height: height,
+    forceStrutHeight: true,
+  );
+
   Widget _cornerLabel(String text, Color activeTextColor) {
     return Text(
       text,
 
+      strutStyle: _strut(13),
+
       style: TextStyle(
-        fontFamily: kQuranFontFamily,
+        fontFamily: MushafFontSettings().family,
 
         fontWeight: FontWeight.bold,
 
@@ -501,10 +524,16 @@ class MushafTextPage extends StatelessWidget {
     );
   }
 
+  /// 12 -> ١٢ (the digits used in Egypt and most of the Arab East).
+  static String _arabicIndicDigits(int n) {
+    const digits = '٠١٢٣٤٥٦٧٨٩';
+    return n.toString().split('').map((d) => digits[int.parse(d)]).join();
+  }
+
   String _juzLabel(MushafPageData page) {
     final juz = juzForPage(page.pageNumber);
 
-    return 'الجزء $juz';
+    return 'الجزء ${_arabicIndicDigits(juz)}';
   }
 
   String _surahLabel(MushafPageData page) {
@@ -550,6 +579,7 @@ class MushafTextPage extends StatelessWidget {
       ayahEndColor,
       activeTextColor,
       MushafColorSettings().textWeight,
+      MushafFontSettings().family,
     );
 
     final justified = _lineLayoutCache.putIfAbsent(
@@ -588,6 +618,16 @@ class MushafTextPage extends StatelessWidget {
           textDirection: TextDirection.rtl,
 
           softWrap: false,
+
+          // Every font gets the SAME line box (Amiri's), so its baseline sits
+          // in the same place. Without this, a font with a tall ascent (Amiri
+          // Quran's is 1.8 em against Amiri's 1.1 em) makes the line box
+          // taller, and centering that box pushes the letters down.
+          strutStyle: StrutStyle(
+            fontFamily: kQuranFontFamily,
+            fontSize: fontSize,
+            forceStrutHeight: true,
+          ),
 
           // FIXED (Battery/CPU #4): without this, the rendered line
 
@@ -661,7 +701,7 @@ class MushafTextPage extends StatelessWidget {
       TextSpan(
         text: ' ',
         style: TextStyle(
-          fontFamily: kQuranFontFamily,
+          fontFamily: MushafFontSettings().family,
           fontWeight: MushafColorSettings().fontWeight,
           fontSize: fontSize,
         ),
@@ -767,7 +807,7 @@ class MushafTextPage extends StatelessWidget {
         text: kashidaChar,
 
         style: TextStyle(
-          fontFamily: kQuranFontFamily,
+          fontFamily: MushafFontSettings().family,
 
           fontWeight: MushafColorSettings().fontWeight,
 
@@ -855,7 +895,7 @@ class MushafTextPage extends StatelessWidget {
             text: el.text ?? '',
 
             style: TextStyle(
-              fontFamily: kQuranFontFamily,
+              fontFamily: MushafFontSettings().family,
 
               fontWeight: MushafColorSettings().fontWeight,
 
@@ -871,7 +911,7 @@ class MushafTextPage extends StatelessWidget {
             text: '\u06DD${el.numberAr ?? ''}',
 
             style: TextStyle(
-              fontFamily: kQuranFontFamily,
+              fontFamily: MushafFontSettings().ayahFamily,
 
               fontSize: fontSize,
 
@@ -928,8 +968,13 @@ class MushafTextPage extends StatelessWidget {
               child: Text(
                 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
 
+                strutStyle: _strut(
+                  isLectureMode ? _lectureFontSize : _bodyFontSize,
+                  height: 1.2,
+                ),
+
                 style: TextStyle(
-                  fontFamily: kQuranFontFamily,
+                  fontFamily: MushafFontSettings().family,
 
                   fontSize: isLectureMode ? _lectureFontSize : _bodyFontSize,
 
@@ -984,8 +1029,12 @@ class MushafTextPage extends StatelessWidget {
 
                       maxLines: 1,
 
+                      strutStyle: _strut(
+                        isLectureMode ? _lectureFontSize : _bodyFontSize,
+                      ),
+
                       style: TextStyle(
-                        fontFamily: kQuranFontFamily,
+                        fontFamily: MushafFontSettings().family,
 
                         fontWeight: FontWeight.bold,
 
